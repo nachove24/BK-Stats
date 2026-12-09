@@ -1,0 +1,173 @@
+import { create } from 'zustand';
+import { PARTIDO_PRUEBA } from '../datosPrueba.ts';
+import {
+  agregarEvento,
+  completarEvento,
+  crearEvento,
+  deshacerUltimoEvento,
+  type ActualizacionEvento,
+} from '../dominio/eventos.ts';
+import {
+  ajustar,
+  alternar,
+  aplicarReglaDeReloj,
+  crearReloj,
+  iniciar,
+  pausar,
+  relojMsParaEvento,
+  siguientePeriodo as avanzarPeriodoReloj,
+  type ConfigReloj,
+  type Reloj,
+} from '../dominio/reloj.ts';
+import type {
+  DatosEventoPorTipo,
+  Evento,
+  EventoBase,
+  Partido,
+  TipoEvento,
+} from '../dominio/tipos.ts';
+
+export interface EntradaRegistroInmediato<T extends TipoEvento = TipoEvento> {
+  tipo: T;
+  equipoId: string;
+  jugadorId?: string;
+  datos?: Partial<DatosEventoPorTipo[T]>;
+}
+
+export interface EstadoTiendaPartido {
+  partido: Partido;
+  eventos: Evento[];
+  reloj: Reloj;
+  eventoActivoId: string | null;
+
+  alternarReloj: (ahora: number) => void;
+  iniciarReloj: (ahora: number) => void;
+  pausarReloj: (ahora: number) => void;
+  ajustarReloj: (deltaMs: number, ahora: number) => void;
+  siguientePeriodo: () => void;
+
+  registrarEventoInmediato: <T extends TipoEvento>(
+    entrada: EntradaRegistroInmediato<T>,
+    ahora: number,
+  ) => EventoBase<T>;
+  actualizarEventoActivo: (
+    cambios: ActualizacionEvento,
+    ahora: number,
+    opciones?: { mantenerAbierto?: boolean },
+  ) => void;
+  abrirEvento: (eventoId: string) => void;
+  cerrarEventoActivo: () => void;
+  deshacer: () => void;
+}
+
+export function crearTiendaPartido(
+  partidoInicial: Partido = PARTIDO_PRUEBA,
+  configReloj?: Partial<ConfigReloj>,
+) {
+  return create<EstadoTiendaPartido>((set, get) => ({
+    partido: partidoInicial,
+    eventos: [],
+    reloj: crearReloj({
+      periodosRegulares: partidoInicial.periodos,
+      ...configReloj,
+    }),
+    eventoActivoId: null,
+
+    alternarReloj: (ahora) =>
+      set((estado) => ({
+        reloj: alternar(estado.reloj, ahora),
+      })),
+
+    iniciarReloj: (ahora) =>
+      set((estado) => ({
+        reloj: iniciar(estado.reloj, ahora),
+      })),
+
+    pausarReloj: (ahora) =>
+      set((estado) => ({
+        reloj: pausar(estado.reloj, ahora),
+      })),
+
+    ajustarReloj: (deltaMs, ahora) =>
+      set((estado) => ({
+        reloj: ajustar(estado.reloj, deltaMs, ahora),
+      })),
+
+    siguientePeriodo: () =>
+      set((estado) => ({
+        reloj: avanzarPeriodoReloj(estado.reloj),
+      })),
+
+    registrarEventoInmediato: (entrada, ahora) => {
+      const { partido, reloj, eventos } = get();
+      const relojMs = relojMsParaEvento(reloj, ahora);
+
+      const nuevoEvento = crearEvento({
+        partidoId: partido.id,
+        periodo: reloj.periodo,
+        relojMs,
+        equipoId: entrada.equipoId,
+        jugadorId: entrada.jugadorId,
+        tipo: entrada.tipo,
+        datos: entrada.datos,
+      });
+
+      const eventoUnion = nuevoEvento as Evento;
+      const nuevosEventos = agregarEvento(eventos, eventoUnion);
+      const nuevoReloj = aplicarReglaDeReloj(reloj, eventoUnion, ahora);
+
+      set({
+        eventos: nuevosEventos,
+        reloj: nuevoReloj,
+        eventoActivoId:
+          nuevoEvento.estado === 'pendiente' ? nuevoEvento.id : null,
+      });
+
+      return nuevoEvento;
+    },
+
+    actualizarEventoActivo: (cambios, ahora, opciones) => {
+      const { eventoActivoId, eventos, reloj } = get();
+      if (!eventoActivoId) return;
+
+      const nuevosEventos = completarEvento(eventos, eventoActivoId, cambios);
+      const actualizado = nuevosEventos.find((e) => e.id === eventoActivoId);
+      if (!actualizado) return;
+
+      const nuevoReloj = aplicarReglaDeReloj(reloj, actualizado, ahora);
+      const debeCerrar =
+        actualizado.estado === 'completo' && !opciones?.mantenerAbierto;
+
+      set({
+        eventos: nuevosEventos,
+        reloj: nuevoReloj,
+        eventoActivoId: debeCerrar ? null : actualizado.id,
+      });
+    },
+
+    abrirEvento: (eventoId) =>
+      set({
+        eventoActivoId: eventoId,
+      }),
+
+    cerrarEventoActivo: () =>
+      set({
+        eventoActivoId: null,
+      }),
+
+    deshacer: () =>
+      set((estado) => {
+        const nuevosEventos = deshacerUltimoEvento(estado.eventos);
+        const sigueActivo =
+          estado.eventoActivoId !== null &&
+          nuevosEventos.some((e) => e.id === estado.eventoActivoId);
+
+        return {
+          eventos: nuevosEventos,
+          eventoActivoId: sigueActivo ? estado.eventoActivoId : null,
+        };
+      }),
+  }));
+}
+
+export const useTiendaPartido = crearTiendaPartido();

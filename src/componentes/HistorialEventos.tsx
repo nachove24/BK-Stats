@@ -1,0 +1,47 @@
+import { useTiendaPartido } from '../estado/tiendaPartido.ts';
+import {
+  describirEventoHistorial,
+  etiquetaPeriodo,
+  formatearRelojMs,
+  nombreJugadorCorto,
+} from '../util/formato.ts';
+
+export function HistorialEventos() {
+  const partido = useTiendaPartido((s) => s.partido);
+  const eventos = useTiendaPartido((s) => s.eventos);
+  const reloj = useTiendaPartido((s) => s.reloj);
+
+  const recientes = [...eventos].reverse();
+
+  return (
+    <aside className="historial-panel" aria-label="Historial de eventos">
+      <h2 className="historial-titulo">Historial ({eventos.length})</h2>
+      <div className="historial-lista">
+        {recientes.length === 0 ? (
+          <p className="historial-vacio">Todavía no hay eventos registrados.</p>
+        ) : (
+          recientes.map((ev) => (
+            <div
+              key={ev.id}
+              className={`historial-item ${ev.estado === 'pendiente' ? 'pendiente' : ''}`}
+            >
+              <span className="hist-tiempo">
+                {etiquetaPeriodo(ev.periodo, reloj.config.periodosRegulares)}{' '}
+                {formatearRelojMs(ev.relojMs)}
+              </span>
+              <span className="hist-jugador">
+                {nombreJugadorCorto(partido, ev.jugadorId, ev.equipoId)}
+              </span>
+              <span className="hist-accion">
+                {describirEventoHistorial(ev, partido)}
+              </span>
+              {ev.estado === 'pendiente' && (
+                <span className="hist-badge">Pendiente</span>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </aside>
+  );
+}

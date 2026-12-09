@@ -66,18 +66,22 @@ export interface DatosTiro {
   sinAsistencia?: boolean;
   bloqueado?: boolean;
   taponJugadorId?: string;
+  taponEquipoId?: string;
   rebote?: ReboteEnTiro;
+  soloEquipo?: boolean;
 }
 
 export interface DatosTiroLibre {
   resultado?: ResultadoTiro;
   rebote?: ReboteEnTiro;
   sinRebote?: boolean;
+  soloEquipo?: boolean;
 }
 
 export interface DatosRebote {
   tipo?: TipoRebote;
   reboteDeEquipo?: boolean;
+  soloEquipo?: boolean;
 }
 
 export interface DatosFalta {
@@ -85,18 +89,23 @@ export interface DatosFalta {
   jugadorRecibeId?: string;
   sobreTiro?: FaltaSobreTiro;
   tirosLibres?: number;
+  soloEquipo?: boolean;
 }
 
 export interface DatosPerdida {
   tipo?: TipoPerdida;
   roboJugadorId?: string;
+  roboEquipoId?: string;
+  soloEquipo?: boolean;
 }
 
 export interface DatosRobo {
+  soloEquipo?: boolean;
   [clave: string]: unknown;
 }
 
 export interface DatosTapon {
+  soloEquipo?: boolean;
   [clave: string]: unknown;
 }
 

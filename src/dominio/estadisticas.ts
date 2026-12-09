@@ -158,6 +158,7 @@ export function calcularEstadisticas(
           resultado,
           asistenciaJugadorId,
           taponJugadorId,
+          taponEquipoId,
           rebote,
         } = evento.datos;
 
@@ -184,9 +185,11 @@ export function calcularEstadisticas(
               );
             }
           } else {
-            if (taponJugadorId) {
+            if (taponJugadorId || taponEquipoId) {
               acreditar(
-                equipoDeJugador.get(taponJugadorId),
+                taponJugadorId
+                  ? equipoDeJugador.get(taponJugadorId)
+                  : taponEquipoId,
                 taponJugadorId,
                 (stats) => {
                   stats.tap += 1;
@@ -243,15 +246,17 @@ export function calcularEstadisticas(
         acreditar(evento.equipoId, evento.jugadorId, (stats) => {
           stats.per += 1;
         });
-        if (evento.datos.tipo === 'robo' && evento.datos.roboJugadorId) {
+        if (
+          evento.datos.tipo === 'robo' &&
+          (evento.datos.roboJugadorId || evento.datos.roboEquipoId)
+        ) {
           const roboJugadorId = evento.datos.roboJugadorId;
-          acreditar(
-            equipoDeJugador.get(roboJugadorId),
-            roboJugadorId,
-            (stats) => {
-              stats.rob += 1;
-            },
-          );
+          const roboEquipoId = roboJugadorId
+            ? equipoDeJugador.get(roboJugadorId)
+            : evento.datos.roboEquipoId;
+          acreditar(roboEquipoId, roboJugadorId, (stats) => {
+            stats.rob += 1;
+          });
         }
         break;
       }
