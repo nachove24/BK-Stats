@@ -242,7 +242,9 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
   perdida: {
     tipo: 'perdida',
     etiqueta: 'Pérdida',
-    detieneReloj: (datos) => datos.tipo !== 'robo',
+    // Si aún no se eligió el tipo de pérdida, no detiene el reloj hasta completarse.
+    detieneReloj: (datos) =>
+      typeof datos.tipo === 'string' && datos.tipo !== 'robo',
     preguntas: [
       {
         campo: 'equipoId',
