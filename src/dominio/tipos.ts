@@ -1,0 +1,170 @@
+export interface Equipo {
+  id: string;
+  nombre: string;
+}
+
+export interface Jugador {
+  id: string;
+  numero: number;
+  nombre: string;
+  equipoId: string;
+}
+
+export interface Partido {
+  id: string;
+  equipos: [Equipo, Equipo];
+  jugadores: Jugador[];
+  periodos: number;
+}
+
+export type TipoEvento =
+  | 'tiro2'
+  | 'tiro3'
+  | 'tiroLibre'
+  | 'rebote'
+  | 'falta'
+  | 'perdida'
+  | 'robo'
+  | 'tapon'
+  | 'tiempoMuerto';
+
+export type EstadoEvento = 'completo' | 'pendiente';
+
+export type ResultadoTiro = 'convertido' | 'errado';
+
+export type TipoRebote = 'ofensivo' | 'defensivo';
+
+export interface ReboteEnTiro {
+  tipo: TipoRebote;
+  equipoId: string;
+  jugadorId?: string;
+  reboteDeEquipo?: boolean;
+}
+
+export type TipoFalta =
+  | 'personal'
+  | 'ofensiva'
+  | 'tecnica'
+  | 'antideportiva'
+  | 'descalificante';
+
+export type FaltaSobreTiro = 'ninguno' | 'tiro2' | 'tiro3';
+
+export type TipoPerdida =
+  | 'fueraDeLimites'
+  | 'robo'
+  | 'pasos'
+  | 'cambioDireccion'
+  | 'otra';
+
+export interface DatosTiro {
+  resultado?: ResultadoTiro;
+  asistenciaJugadorId?: string;
+  sinAsistencia?: boolean;
+  bloqueado?: boolean;
+  taponJugadorId?: string;
+  rebote?: ReboteEnTiro;
+}
+
+export interface DatosTiroLibre {
+  resultado?: ResultadoTiro;
+  rebote?: ReboteEnTiro;
+  sinRebote?: boolean;
+}
+
+export interface DatosRebote {
+  tipo?: TipoRebote;
+  reboteDeEquipo?: boolean;
+}
+
+export interface DatosFalta {
+  tipo?: TipoFalta;
+  jugadorRecibeId?: string;
+  sobreTiro?: FaltaSobreTiro;
+  tirosLibres?: number;
+}
+
+export interface DatosPerdida {
+  tipo?: TipoPerdida;
+  roboJugadorId?: string;
+}
+
+export interface DatosRobo {
+  [clave: string]: unknown;
+}
+
+export interface DatosTapon {
+  [clave: string]: unknown;
+}
+
+export interface DatosTiempoMuerto {
+  [clave: string]: unknown;
+}
+
+export interface DatosEventoPorTipo {
+  tiro2: DatosTiro;
+  tiro3: DatosTiro;
+  tiroLibre: DatosTiroLibre;
+  rebote: DatosRebote;
+  falta: DatosFalta;
+  perdida: DatosPerdida;
+  robo: DatosRobo;
+  tapon: DatosTapon;
+  tiempoMuerto: DatosTiempoMuerto;
+}
+
+export interface EventoBase<T extends TipoEvento = TipoEvento> {
+  id: string;
+  partidoId: string;
+  periodo: number;
+  relojMs: number;
+  zona?: string;
+  equipoId?: string;
+  jugadorId?: string;
+  tipo: T;
+  datos: DatosEventoPorTipo[T];
+  estado: EstadoEvento;
+  faltan: string[];
+}
+
+export type Evento = { [K in TipoEvento]: EventoBase<K> }[TipoEvento];
+
+export interface EstadisticaTiro {
+  intentos: number;
+  convertidos: number;
+  porcentaje: number;
+}
+
+export interface EstadisticaRebotes {
+  ofensivo: number;
+  defensivo: number;
+  total: number;
+}
+
+export interface EstadisticasBase {
+  pts: number;
+  tc: EstadisticaTiro;
+  triples: EstadisticaTiro;
+  tl: EstadisticaTiro;
+  reb: EstadisticaRebotes;
+  ast: number;
+  rob: number;
+  tap: number;
+  per: number;
+  faltas: number;
+}
+
+export interface EstadisticasJugador extends EstadisticasBase {
+  jugadorId: string;
+  equipoId: string;
+}
+
+export interface EstadisticasEquipo extends EstadisticasBase {
+  equipoId: string;
+}
+
+export interface ResumenEstadisticas {
+  marcador: Record<string, number>;
+  equipos: Record<string, EstadisticasEquipo>;
+  jugadores: Record<string, EstadisticasJugador>;
+}
