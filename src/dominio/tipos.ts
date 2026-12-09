@@ -15,6 +15,8 @@ export interface Partido {
   equipos: [Equipo, Equipo];
   jugadores: Jugador[];
   periodos: number;
+  /** Cinco jugadores iniciales por equipoId. */
+  quintetosIniciales?: Record<string, string[]>;
 }
 
 export type TipoEvento =
@@ -26,7 +28,8 @@ export type TipoEvento =
   | 'perdida'
   | 'robo'
   | 'tapon'
-  | 'tiempoMuerto';
+  | 'tiempoMuerto'
+  | 'sustitucion';
 
 export type EstadoEvento = 'completo' | 'pendiente';
 
@@ -101,6 +104,11 @@ export interface DatosTiempoMuerto {
   [clave: string]: unknown;
 }
 
+export interface DatosSustitucion {
+  sale: string;
+  entra: string;
+}
+
 export interface DatosEventoPorTipo {
   tiro2: DatosTiro;
   tiro3: DatosTiro;
@@ -111,6 +119,7 @@ export interface DatosEventoPorTipo {
   robo: DatosRobo;
   tapon: DatosTapon;
   tiempoMuerto: DatosTiempoMuerto;
+  sustitucion: DatosSustitucion;
 }
 
 export interface EventoBase<T extends TipoEvento = TipoEvento> {
@@ -118,6 +127,8 @@ export interface EventoBase<T extends TipoEvento = TipoEvento> {
   partidoId: string;
   periodo: number;
   relojMs: number;
+  /** Secuencia monotónica de creación para desempatar eventos con igual período y relojMs. */
+  ordenCreacion: number;
   zona?: string;
   equipoId?: string;
   jugadorId?: string;
@@ -154,9 +165,26 @@ export interface EstadisticasBase {
   faltas: number;
 }
 
+export type CodigoErrorConsistencia =
+  | 'QUINTETO_INICIAL_INVALIDO'
+  | 'SUSTITUCION_INCOMPLETA'
+  | 'SUSTITUCION_MISMO_JUGADOR'
+  | 'SUSTITUCION_EQUIPO_INVALIDO'
+  | 'SUSTITUCION_NO_EN_PISTA'
+  | 'SUSTITUCION_YA_EN_PISTA';
+
+export interface ErrorConsistencia {
+  codigo: CodigoErrorConsistencia;
+  mensaje: string;
+  eventoId?: string;
+  equipoId?: string;
+}
+
 export interface EstadisticasJugador extends EstadisticasBase {
   jugadorId: string;
   equipoId: string;
+  minutos: number;
+  masMenos: number;
 }
 
 export interface EstadisticasEquipo extends EstadisticasBase {
@@ -167,4 +195,5 @@ export interface ResumenEstadisticas {
   marcador: Record<string, number>;
   equipos: Record<string, EstadisticasEquipo>;
   jugadores: Record<string, EstadisticasJugador>;
+  errores: ErrorConsistencia[];
 }

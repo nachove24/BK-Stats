@@ -331,6 +331,31 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
       },
     ],
   },
+  sustitucion: {
+    tipo: 'sustitucion',
+    etiqueta: 'Sustitución',
+    detieneReloj: false,
+    preguntas: [
+      {
+        campo: 'equipoId',
+        etiqueta: 'Equipo',
+        tipoCampo: 'equipo',
+        obligatorio: true,
+      },
+      {
+        campo: 'datos.sale',
+        etiqueta: 'Jugador que sale',
+        tipoCampo: 'jugador',
+        obligatorio: true,
+      },
+      {
+        campo: 'datos.entra',
+        etiqueta: 'Jugador que entra',
+        tipoCampo: 'jugador',
+        obligatorio: true,
+      },
+    ],
+  },
 };
 
 function leerValorCampo(ctx: ContextoEventoParcial, campo: string): unknown {

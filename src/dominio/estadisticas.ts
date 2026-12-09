@@ -1,4 +1,12 @@
+import {
+  calcularMasMenos,
+  calcularMinutos,
+  ordenarEventosCronologicamente,
+  type InstanteReloj,
+} from './pista.ts';
+import { CONFIG_RELOJ_POR_DEFECTO } from './reloj.ts';
 import type {
+  ErrorConsistencia,
   EstadisticaTiro,
   EstadisticasBase,
   EstadisticasEquipo,
@@ -8,7 +16,7 @@ import type {
   ReboteEnTiro,
   ResumenEstadisticas,
   TipoRebote,
-} from './tipos';
+} from './tipos.ts';
 
 function crearTiroVacio(): EstadisticaTiro {
   return { intentos: 0, convertidos: 0, porcentaje: 0 };
@@ -56,6 +64,7 @@ function finalizarPorcentajes(stats: EstadisticasBase): void {
 export function calcularEstadisticas(
   partido: Partido,
   eventos: readonly Evento[],
+  instanteActual?: InstanteReloj,
 ): ResumenEstadisticas {
   const marcador: Record<string, number> = {};
   const equipos: Record<string, EstadisticasEquipo> = {};
@@ -75,6 +84,8 @@ export function calcularEstadisticas(
     jugadores[jugador.id] = {
       jugadorId: jugador.id,
       equipoId: jugador.equipoId,
+      minutos: 0,
+      masMenos: 0,
       ...crearEstadisticasVacias(),
     };
   }
@@ -260,8 +271,43 @@ export function calcularEstadisticas(
       }
 
       case 'tiempoMuerto':
+      case 'sustitucion':
         break;
     }
+  }
+
+  let errores: ErrorConsistencia[] = [];
+  const eventosPartido = eventos.filter((e) => e.partidoId === partido.id);
+  const tieneContextoPista =
+    partido.quintetosIniciales !== undefined ||
+    eventosPartido.some((e) => e.tipo === 'sustitucion');
+
+  if (tieneContextoPista) {
+    const ordenados = ordenarEventosCronologicamente(eventosPartido);
+    const ultimo = ordenados[ordenados.length - 1];
+    const instante = instanteActual ?? {
+      periodo: ultimo ? ultimo.periodo : 1,
+      relojMs: ultimo
+        ? ultimo.relojMs
+        : CONFIG_RELOJ_POR_DEFECTO.duracionPeriodoMs,
+    };
+
+    const resMinutos = calcularMinutos(partido, eventosPartido, instante);
+    const resMasMenos = calcularMasMenos(partido, eventosPartido);
+
+    for (const [jugadorId, ms] of Object.entries(resMinutos.minutos)) {
+      if (jugadores[jugadorId]) {
+        jugadores[jugadorId].minutos = ms;
+      }
+    }
+    for (const [jugadorId, mm] of Object.entries(resMasMenos.masMenos)) {
+      if (jugadores[jugadorId]) {
+        jugadores[jugadorId].masMenos = mm;
+      }
+    }
+
+    // Evita duplicar errores de validación que aplican tanto a minutos como a +/-.
+    errores = resMinutos.errores;
   }
 
   for (const eq of Object.values(equipos)) {
@@ -271,5 +317,5 @@ export function calcularEstadisticas(
     finalizarPorcentajes(jug);
   }
 
-  return { marcador, equipos, jugadores };
+  return { marcador, equipos, jugadores, errores };
 }

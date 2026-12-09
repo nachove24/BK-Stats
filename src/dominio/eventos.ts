@@ -1,16 +1,17 @@
-import { calcularCamposFaltantes } from './configEventos';
+import { calcularCamposFaltantes } from './configEventos.ts';
 import type {
   DatosEventoPorTipo,
   Evento,
   EventoBase,
   TipoEvento,
-} from './tipos';
+} from './tipos.ts';
 
 export interface EntradaCrearEvento<T extends TipoEvento = TipoEvento> {
   id?: string;
   partidoId: string;
   periodo: number;
   relojMs: number;
+  ordenCreacion?: number;
   zona?: string;
   equipoId?: string;
   jugadorId?: string;
@@ -27,6 +28,8 @@ export interface ActualizacionEvento {
   tipo?: TipoEvento;
   datos?: Record<string, unknown>;
 }
+
+let secuenciaCreacion = 0;
 
 function generarIdEvento(): string {
   const cryptoApi = (
@@ -45,6 +48,7 @@ function recalcularEstado<T extends TipoEvento>(
     partidoId: string;
     periodo: number;
     relojMs: number;
+    ordenCreacion: number;
     zona?: string;
     equipoId?: string;
     jugadorId?: string;
@@ -76,6 +80,7 @@ export function crearEvento<T extends TipoEvento>(
     partidoId: entrada.partidoId,
     periodo: entrada.periodo,
     relojMs: entrada.relojMs,
+    ordenCreacion: entrada.ordenCreacion ?? ++secuenciaCreacion,
     zona: entrada.zona,
     equipoId: entrada.equipoId,
     jugadorId: entrada.jugadorId,
@@ -122,6 +127,7 @@ function actualizarEventoEnLista(
       partidoId: evento.partidoId,
       periodo: 'periodo' in cambios && cambios.periodo !== undefined ? cambios.periodo : evento.periodo,
       relojMs: 'relojMs' in cambios && cambios.relojMs !== undefined ? cambios.relojMs : evento.relojMs,
+      ordenCreacion: evento.ordenCreacion,
       zona: 'zona' in cambios ? cambios.zona : evento.zona,
       equipoId: 'equipoId' in cambios ? cambios.equipoId : evento.equipoId,
       jugadorId: 'jugadorId' in cambios ? cambios.jugadorId : evento.jugadorId,
