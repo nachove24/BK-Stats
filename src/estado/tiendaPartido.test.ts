@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { quintetoEnPista } from '../dominio/pista.ts';
 import { obtenerRestanteMs } from '../dominio/reloj.ts';
+import { RepositorioPartidosMemoria } from '../persistencia/RepositorioPartidosMemoria.ts';
+import {
+  migrar,
+  type RepositorioPartidos,
+} from '../persistencia/RepositorioPartidos.ts';
 import type { ConfiguracionPartido } from '../util/configuracionPartido.ts';
 import { crearTiendaPartido } from './tiendaPartido.ts';
 
@@ -576,5 +581,137 @@ describe('tiendaPartido (Zustand store)', () => {
     );
     // El relojMs guardado en el evento sigue siendo el del toque inicial
     expect(tienda.getState().eventos[1]?.relojMs).toBe(590_000);
+  });
+
+  it('guarda y recupera eventos pendientes, configuración y snapshot del reloj', async () => {
+    const repositorio = new RepositorioPartidosMemoria();
+    const tienda = crearTiendaPartido(undefined, undefined, repositorio);
+    const configuracion = crearConfiguracionNueva();
+
+    tienda.getState().iniciarPartido(configuracion, 50_000);
+    tienda.getState().iniciarReloj(100_000);
+    const evento = tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: EQUIPO_PROPIO_ID,
+        jugadorId: 'halcon-1',
+      },
+      102_000,
+    );
+    tienda.getState().armarZona('izq-pintura', 103_000);
+    await tienda.getState().guardarAhora(105_000);
+
+    const documento = await repositorio.obtener(
+      tienda.getState().partido.id,
+    );
+    expect(documento?.eventos).toEqual([evento]);
+    expect(documento?.eventos[0]?.estado).toBe('pendiente');
+    expect(documento?.reloj.restanteMs).toBe(8 * 60_000 - 5_000);
+    expect(documento?.reloj.estabaCorriendo).toBe(true);
+    expect(migrar(documento)).toEqual(documento);
+
+    const reanudacion = crearTiendaPartido(
+      undefined,
+      undefined,
+      repositorio,
+    );
+    await reanudacion.getState().cargarUltimoPartidoEnJuego();
+    expect(reanudacion.getState().retomarPartido(1_000_000)).toBe(true);
+
+    const estado = reanudacion.getState();
+    expect(estado.partido).toEqual(tienda.getState().partido);
+    expect(estado.eventos).toEqual([evento]);
+    expect(estado.reloj.corriendo).toBe(false);
+    expect(estado.reloj.restanteBaseMs).toBe(8 * 60_000 - 5_000);
+    expect(estado.modoSoloMiEquipo).toBe(true);
+    expect(estado.coloresEquipos).toEqual(
+      tienda.getState().coloresEquipos,
+    );
+    expect(estado.equipoSeleccionadoId).toBe(EQUIPO_PROPIO_ID);
+    expect(estado.eventoActivoId).toBeNull();
+    expect(estado.zonaActiva).toBeNull();
+    expect(estado.avisoRelojRetomado).toBe(true);
+  });
+
+  it('rechaza versiones desconocidas de documentos guardados', () => {
+    expect(() => migrar({ version: 2 })).toThrow(
+      'Versión de partido no soportada: 2',
+    );
+  });
+
+  it('finalizar cambia el documento y deja de ofrecerlo como en juego', async () => {
+    const repositorio = new RepositorioPartidosMemoria();
+    const tienda = crearTiendaPartido(undefined, undefined, repositorio);
+    tienda.getState().iniciarPartido(crearConfiguracionNueva(), 70_000);
+    const partidoId = tienda.getState().partido.id;
+
+    await tienda.getState().guardarAhora(70_100);
+    await tienda.getState().finalizarPartido(71_000);
+
+    expect((await repositorio.obtener(partidoId))?.estado).toBe('finalizado');
+    expect(await repositorio.obtenerUltimoEnJuego()).toBeNull();
+    expect(tienda.getState().partidoActivo).toBe(false);
+    expect(tienda.getState().ultimoPartidoEnJuego).toBeNull();
+  });
+
+  it('un partido nuevo crea otro documento sin sobrescribir el anterior', async () => {
+    const repositorio = new RepositorioPartidosMemoria();
+    const tienda = crearTiendaPartido(undefined, undefined, repositorio);
+    const configuracion = crearConfiguracionNueva();
+
+    tienda.getState().iniciarPartido(configuracion, 80_000);
+    const primerId = tienda.getState().partido.id;
+    await tienda.getState().guardarAhora(80_100);
+
+    tienda.getState().iniciarPartido(configuracion, 80_000);
+    const segundoId = tienda.getState().partido.id;
+    await tienda.getState().guardarAhora(80_200);
+
+    const documentos = await repositorio.listar();
+    expect(segundoId).not.toBe(primerId);
+    expect(documentos.map((documento) => documento.id)).toContain(primerId);
+    expect(documentos.map((documento) => documento.id)).toContain(segundoId);
+    expect(documentos).toHaveLength(2);
+    expect((await repositorio.obtener(primerId))?.estado).toBe('en_juego');
+    expect((await repositorio.obtener(segundoId))?.estado).toBe('en_juego');
+  });
+
+  it('un fallo del repositorio no rompe el store y deja un aviso visible', async () => {
+    const repositorio: RepositorioPartidos = {
+      persistencia: 'indexeddb',
+      guardar: async () => {
+        throw new Error('almacenamiento no disponible');
+      },
+      obtener: async () => null,
+      obtenerUltimoEnJuego: async () => null,
+      listar: async () => [],
+      eliminar: async () => {},
+    };
+    const tienda = crearTiendaPartido(undefined, undefined, repositorio);
+    tienda.getState().iniciarPartido(crearConfiguracionNueva(), 90_000);
+
+    await tienda.getState().guardarAhora(90_300);
+
+    expect(tienda.getState().partidoActivo).toBe(true);
+    expect(tienda.getState().persistenciaError).toContain(
+      'almacenamiento no disponible',
+    );
+  });
+
+  it('guarda automáticamente tras el debounce corto', async () => {
+    vi.useFakeTimers();
+    try {
+      const repositorio = new RepositorioPartidosMemoria();
+      const tienda = crearTiendaPartido(undefined, undefined, repositorio);
+      tienda.getState().iniciarPartido(crearConfiguracionNueva(), 100_000);
+
+      await vi.advanceTimersByTimeAsync(299);
+      expect(await repositorio.listar()).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await repositorio.listar()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { EQUIPO_PROPIO_ID, PARTIDO_PRUEBA } from '../datosPrueba.ts';
 import {
   agregarEvento,
@@ -14,6 +14,7 @@ import {
   crearReloj,
   iniciar,
   pausar,
+  obtenerRestanteMs,
   relojMsParaEvento,
   siguientePeriodo as avanzarPeriodoReloj,
   type ConfigReloj,
@@ -31,6 +32,59 @@ import {
   crearPartidoDesdeConfiguracion,
   type ConfiguracionPartido,
 } from '../util/configuracionPartido.ts';
+import { crearRepositorioPartidos } from '../persistencia/crearRepositorioPartidos.ts';
+import {
+  migrar,
+  type DocumentoPartidoV1,
+  type EstadoDocumentoPartido,
+  type RepositorioPartidos,
+} from '../persistencia/RepositorioPartidos.ts';
+
+const DEMORA_GUARDADO_MS = 300;
+const AVISO_SOLO_MEMORIA =
+  'IndexedDB no está disponible; el partido solo se conserva en memoria mientras la app permanezca abierta.';
+let secuenciaPartido = 0;
+
+function describirError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function avisoDelRepositorio(
+  repositorio: RepositorioPartidos,
+): string | null {
+  if (repositorio.aviso) return repositorio.aviso;
+  return repositorio.persistencia === 'memoria' ? AVISO_SOLO_MEMORIA : null;
+}
+
+function crearDocumento(
+  estado: EstadoTiendaPartido,
+  ahora: number,
+  estadoDocumento: EstadoDocumentoPartido,
+): DocumentoPartidoV1 | null {
+  if (estado.partidoCreadoEn === null) return null;
+  return {
+    version: 1,
+    id: estado.partido.id,
+    creadoEn: estado.partidoCreadoEn,
+    actualizadoEn: ahora,
+    estado: estadoDocumento,
+    partido: estado.partido,
+    eventos: estado.eventos,
+    reloj: {
+      config: estado.reloj.config,
+      periodo: estado.reloj.periodo,
+      restanteMs: obtenerRestanteMs(estado.reloj, ahora),
+      estabaCorriendo: estado.reloj.corriendo,
+    },
+    modoRegistro: estado.modoSoloMiEquipo
+      ? 'solo_mi_equipo'
+      : 'ambos_equipos',
+    metadataInterfaz: {
+      coloresEquipos: estado.coloresEquipos,
+      equipoVisibleId: estado.equipoSeleccionadoId,
+    },
+  };
+}
 
 export interface EntradaRegistroInmediato<T extends TipoEvento = TipoEvento> {
   tipo: T;
@@ -53,8 +107,20 @@ export interface EstadoTiendaPartido {
   equipoSeleccionadoId: string;
   modoSoloMiEquipo: boolean;
   coloresEquipos: Record<string, string>;
+  partidoActivo: boolean;
+  partidoCreadoEn: number | null;
+  ultimoPartidoEnJuego: DocumentoPartidoV1 | null;
+  persistenciaInicializada: boolean;
+  persistenciaAviso: string | null;
+  persistenciaError: string | null;
+  guardadoEn: number | null;
+  avisoRelojRetomado: boolean;
 
   iniciarPartido: (configuracion: ConfiguracionPartido, ahora: number) => void;
+  cargarUltimoPartidoEnJuego: () => Promise<void>;
+  retomarPartido: (ahora: number) => boolean;
+  guardarAhora: (ahora: number) => Promise<void>;
+  finalizarPartido: (ahora: number) => Promise<void>;
   alternarReloj: (ahora: number) => void;
   iniciarReloj: (ahora: number) => void;
   pausarReloj: (ahora: number) => void;
@@ -88,8 +154,53 @@ export interface EstadoTiendaPartido {
 export function crearTiendaPartido(
   partidoInicial: Partido = PARTIDO_PRUEBA,
   configReloj?: Partial<ConfigReloj>,
+  repositorio: RepositorioPartidos = crearRepositorioPartidos(),
 ) {
-  return create<EstadoTiendaPartido>((set, get) => ({
+  let tienda: UseBoundStore<StoreApi<EstadoTiendaPartido>>;
+  let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
+  let colaGuardados: Promise<void> = Promise.resolve();
+
+  const guardarDocumento = async (
+    ahora: number,
+    estadoDocumento: EstadoDocumentoPartido,
+  ): Promise<void> => {
+    if (temporizadorGuardado !== null) {
+      clearTimeout(temporizadorGuardado);
+      temporizadorGuardado = null;
+    }
+
+    const documento = crearDocumento(
+      tienda.getState(),
+      ahora,
+      estadoDocumento,
+    );
+    if (!documento) return;
+
+    const operacion = colaGuardados
+      .then(async () => {
+        await repositorio.guardar(documento);
+        const aviso = avisoDelRepositorio(repositorio);
+        tienda.setState((estado) => ({
+          guardadoEn: ahora,
+          persistenciaAviso: aviso,
+          persistenciaError: null,
+          ...(estadoDocumento === 'en_juego' &&
+          estado.partido.id === documento.id
+            ? { ultimoPartidoEnJuego: documento }
+            : {}),
+        }));
+      })
+      .catch((error: unknown) => {
+        tienda.setState({
+          persistenciaError: `No se pudo guardar el partido: ${describirError(error)}`,
+        });
+      });
+
+    colaGuardados = operacion;
+    await operacion;
+  };
+
+  tienda = create<EstadoTiendaPartido>((set, get) => ({
     partido: partidoInicial,
     eventos: [],
     zonaActiva: null,
@@ -101,9 +212,22 @@ export function crearTiendaPartido(
       ...configReloj,
     }),
     eventoActivoId: null,
+    partidoActivo: false,
+    partidoCreadoEn: null,
+    ultimoPartidoEnJuego: null,
+    persistenciaInicializada: false,
+    persistenciaAviso: avisoDelRepositorio(repositorio),
+    persistenciaError: null,
+    guardadoEn: null,
+    avisoRelojRetomado: false,
 
     iniciarPartido: (configuracion, ahora) => {
-      const resultado = crearPartidoDesdeConfiguracion(configuracion, ahora);
+      secuenciaPartido += 1;
+      const resultado = crearPartidoDesdeConfiguracion(
+        configuracion,
+        ahora,
+        `partido-${ahora}-${String(secuenciaPartido).padStart(8, '0')}`,
+      );
       set({
         partido: resultado.partido,
         eventos: [],
@@ -113,17 +237,98 @@ export function crearTiendaPartido(
         equipoSeleccionadoId: EQUIPO_PROPIO_ID,
         modoSoloMiEquipo: resultado.modoSoloMiEquipo,
         coloresEquipos: resultado.coloresEquipos,
+        partidoActivo: true,
+        partidoCreadoEn: ahora,
+        guardadoEn: null,
+        avisoRelojRetomado: false,
       });
     },
 
+    cargarUltimoPartidoEnJuego: async () => {
+      try {
+        const guardado = await repositorio.obtenerUltimoEnJuego();
+        const documento = guardado ? migrar(guardado) : null;
+        set({
+          ultimoPartidoEnJuego: documento,
+          persistenciaInicializada: true,
+          persistenciaAviso: avisoDelRepositorio(repositorio),
+        });
+      } catch (error) {
+        set({
+          ultimoPartidoEnJuego: null,
+          persistenciaInicializada: true,
+          persistenciaError: `No se pudo recuperar el partido: ${describirError(error)}`,
+        });
+      }
+    },
+
+    retomarPartido: (ahora) => {
+      void ahora;
+      const guardado = get().ultimoPartidoEnJuego;
+      if (!guardado) return false;
+
+      try {
+        const documento = migrar(guardado);
+        set({
+          partido: documento.partido,
+          eventos: documento.eventos,
+          reloj: {
+            config: documento.reloj.config,
+            periodo: documento.reloj.periodo,
+            restanteBaseMs: documento.reloj.restanteMs,
+            corriendo: false,
+            instanteInicioMs: null,
+          },
+          eventoActivoId: null,
+          zonaActiva: null,
+          equipoSeleccionadoId:
+            documento.metadataInterfaz.equipoVisibleId,
+          modoSoloMiEquipo:
+            documento.modoRegistro === 'solo_mi_equipo',
+          coloresEquipos: documento.metadataInterfaz.coloresEquipos,
+          partidoActivo: true,
+          partidoCreadoEn: documento.creadoEn,
+          persistenciaInicializada: true,
+          persistenciaAviso: avisoDelRepositorio(repositorio),
+          guardadoEn: documento.actualizadoEn,
+          avisoRelojRetomado: true,
+        });
+        return true;
+      } catch (error) {
+        set({
+          persistenciaError: `No se pudo retomar el partido: ${describirError(error)}`,
+        });
+        return false;
+      }
+    },
+
+    guardarAhora: (ahora) => guardarDocumento(ahora, 'en_juego'),
+
+    finalizarPartido: async (ahora) => {
+      if (!get().partidoActivo) return;
+      await guardarDocumento(ahora, 'finalizado');
+      set({
+        partidoActivo: false,
+        avisoRelojRetomado: false,
+      });
+      await get().cargarUltimoPartidoEnJuego();
+    },
+
     alternarReloj: (ahora) =>
-      set((estado) => ({
-        reloj: alternar(estado.reloj, ahora),
-      })),
+      set((estado) => {
+        const reloj = alternar(estado.reloj, ahora);
+        return {
+          reloj,
+          avisoRelojRetomado: reloj.corriendo
+            ? false
+            : estado.avisoRelojRetomado,
+        };
+      }),
 
     iniciarReloj: (ahora) =>
       set((estado) => ({
         reloj: iniciar(estado.reloj, ahora),
+        avisoRelojRetomado: false,
       })),
 
     pausarReloj: (ahora) =>
@@ -269,6 +474,28 @@ export function crearTiendaPartido(
         };
       }),
   }));
+
+  tienda.subscribe((estado, anterior) => {
+    const cambioPersistible =
+      estado.partidoActivo &&
+      (estado.partido.id !== anterior.partido.id ||
+        estado.eventos !== anterior.eventos ||
+        estado.reloj !== anterior.reloj ||
+        estado.modoSoloMiEquipo !== anterior.modoSoloMiEquipo ||
+        estado.coloresEquipos !== anterior.coloresEquipos ||
+        estado.equipoSeleccionadoId !== anterior.equipoSeleccionadoId);
+    if (!cambioPersistible) return;
+
+    if (temporizadorGuardado !== null) {
+      clearTimeout(temporizadorGuardado);
+    }
+    temporizadorGuardado = setTimeout(() => {
+      temporizadorGuardado = null;
+      void tienda.getState().guardarAhora(Date.now());
+    }, DEMORA_GUARDADO_MS);
+  });
+
+  return tienda;
 }
 
 export const useTiendaPartido = crearTiendaPartido();

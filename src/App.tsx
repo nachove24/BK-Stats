@@ -26,10 +26,51 @@ export function App() {
     'configuracion',
   );
   const iniciarPartido = useTiendaPartido((s) => s.iniciarPartido);
+  const cargarUltimoPartidoEnJuego = useTiendaPartido(
+    (s) => s.cargarUltimoPartidoEnJuego,
+  );
+  const retomarPartido = useTiendaPartido((s) => s.retomarPartido);
+  const guardarAhora = useTiendaPartido((s) => s.guardarAhora);
+  const finalizarPartido = useTiendaPartido((s) => s.finalizarPartido);
+  const partidoActivo = useTiendaPartido((s) => s.partidoActivo);
+  const relojCorriendo = useTiendaPartido((s) => s.reloj.corriendo);
   const alternarReloj = useTiendaPartido((s) => s.alternarReloj);
   const ajustarReloj = useTiendaPartido((s) => s.ajustarReloj);
   const deshacer = useTiendaPartido((s) => s.deshacer);
   const cerrarEventoActivo = useTiendaPartido((s) => s.cerrarEventoActivo);
+
+  useEffect(() => {
+    void cargarUltimoPartidoEnJuego();
+  }, [cargarUltimoPartidoEnJuego]);
+
+  useEffect(() => {
+    if (pantalla !== 'partido' || !partidoActivo) return;
+
+    const guardarSiOculta = () => {
+      if (document.visibilityState === 'hidden') {
+        void guardarAhora(Date.now());
+      }
+    };
+    const guardarAlSalir = () => {
+      void guardarAhora(Date.now());
+    };
+
+    document.addEventListener('visibilitychange', guardarSiOculta);
+    window.addEventListener('pagehide', guardarAlSalir);
+    return () => {
+      document.removeEventListener('visibilitychange', guardarSiOculta);
+      window.removeEventListener('pagehide', guardarAlSalir);
+    };
+  }, [pantalla, partidoActivo, guardarAhora]);
+
+  useEffect(() => {
+    if (pantalla !== 'partido' || !partidoActivo || !relojCorriendo) return;
+
+    const id = window.setInterval(() => {
+      void guardarAhora(Date.now());
+    }, 5_000);
+    return () => window.clearInterval(id);
+  }, [pantalla, partidoActivo, relojCorriendo, guardarAhora]);
 
   useEffect(() => {
     if (pantalla !== 'partido') return;
@@ -85,13 +126,35 @@ export function App() {
     setPantalla('partido');
   };
 
+  const retomarPartidoGuardado = () => {
+    if (retomarPartido(Date.now())) setPantalla('partido');
+  };
+
+  const volverAConfiguracion = async () => {
+    await guardarAhora(Date.now());
+    setPantalla('configuracion');
+  };
+
+  const terminarPartido = async () => {
+    await finalizarPartido(Date.now());
+    setPantalla('configuracion');
+  };
+
   if (pantalla === 'configuracion') {
-    return <PantallaConfiguracion onIniciar={comenzarPartido} />;
+    return (
+      <PantallaConfiguracion
+        onIniciar={comenzarPartido}
+        onRetomar={retomarPartidoGuardado}
+      />
+    );
   }
 
   return (
     <div className="app-contenedor">
-      <BarraReloj onNuevoPartido={() => setPantalla('configuracion')} />
+      <BarraReloj
+        onNuevoPartido={volverAConfiguracion}
+        onFinalizarPartido={terminarPartido}
+      />
       <CanchaZonas />
       <ColaPendientes />
       <main className="zona-principal">

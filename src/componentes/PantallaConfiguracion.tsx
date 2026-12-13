@@ -4,7 +4,9 @@ import {
   EQUIPO_RIVAL_ID,
   PARTIDO_PRUEBA,
 } from '../datosPrueba.ts';
+import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { CONFIG_RELOJ_POR_DEFECTO } from '../dominio/reloj.ts';
+import { useTiendaPartido } from '../estado/tiendaPartido.ts';
 import {
   crearConfiguracionVacia,
   PALETA_COLORES_EQUIPO,
@@ -13,19 +15,36 @@ import {
   type EquipoConfiguracion,
   type JugadorConfiguracion,
 } from '../util/configuracionPartido.ts';
+import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 
 interface PantallaConfiguracionProps {
   onIniciar: (configuracion: ConfiguracionPartido, ahora: number) => void;
+  onRetomar: () => void;
 }
 
 const INDICES_EQUIPO = [0, 1] as const;
 
 export function PantallaConfiguracion({
   onIniciar,
+  onRetomar,
 }: PantallaConfiguracionProps) {
   const [configuracion, setConfiguracion] = useState(crearConfiguracionVacia);
   const [intentoIniciar, setIntentoIniciar] = useState(false);
   const siguienteId = useRef(0);
+  const ultimoPartidoEnJuego = useTiendaPartido(
+    (s) => s.ultimoPartidoEnJuego,
+  );
+  const persistenciaInicializada = useTiendaPartido(
+    (s) => s.persistenciaInicializada,
+  );
+  const persistenciaAviso = useTiendaPartido((s) => s.persistenciaAviso);
+  const persistenciaError = useTiendaPartido((s) => s.persistenciaError);
+  const resumenUltimoPartido = ultimoPartidoEnJuego
+    ? calcularEstadisticas(
+        ultimoPartidoEnJuego.partido,
+        ultimoPartidoEnJuego.eventos,
+      )
+    : null;
 
   const errores = useMemo(
     () =>
@@ -153,6 +172,57 @@ export function PantallaConfiguracion({
           Cargar ejemplo
         </button>
       </header>
+
+      {persistenciaError && (
+        <p className="aviso-persistencia error-persistencia" role="alert">
+          {persistenciaError}
+        </p>
+      )}
+      {!persistenciaError && persistenciaAviso && (
+        <p className="aviso-persistencia" role="status">
+          {persistenciaAviso}
+        </p>
+      )}
+      {!persistenciaInicializada && (
+        <p className="estado-recuperacion" role="status">
+          Buscando un partido guardado…
+        </p>
+      )}
+      {ultimoPartidoEnJuego && resumenUltimoPartido && (
+        <section className="tarjeta-retomar" aria-label="Partido en juego">
+          <div className="tarjeta-retomar-cabecera">
+            <div>
+              <span className="configuracion-etiqueta">Partido guardado</span>
+              <h2>Retomar partido en juego</h2>
+            </div>
+            <button
+              type="button"
+              className="btn-retomar-partido"
+              onClick={onRetomar}
+            >
+              Retomar partido
+            </button>
+          </div>
+          <div className="resumen-partido-guardado">
+            {ultimoPartidoEnJuego.partido.equipos.map((equipo) => (
+              <div key={equipo.id} className="equipo-resumen-guardado">
+                <span>{equipo.nombre}</span>
+                <strong>
+                  {resumenUltimoPartido.marcador[equipo.id] ?? 0}
+                </strong>
+              </div>
+            ))}
+            <span className="periodo-resumen-guardado">
+              {etiquetaPeriodo(
+                ultimoPartidoEnJuego.reloj.periodo,
+                ultimoPartidoEnJuego.reloj.config.periodosRegulares,
+              )}
+              {' · '}
+              {formatearRelojMs(ultimoPartidoEnJuego.reloj.restanteMs, false)}
+            </span>
+          </div>
+        </section>
+      )}
 
       <form className="formulario-partido" onSubmit={enviarFormulario} noValidate>
         <section className="seccion-configuracion">

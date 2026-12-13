@@ -6,10 +6,14 @@ import { useTiendaPartido } from '../estado/tiendaPartido.ts';
 import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 
 interface BarraRelojProps {
-  onNuevoPartido: () => void;
+  onNuevoPartido: () => void | Promise<void>;
+  onFinalizarPartido: () => void | Promise<void>;
 }
 
-export function BarraReloj({ onNuevoPartido }: BarraRelojProps) {
+export function BarraReloj({
+  onNuevoPartido,
+  onFinalizarPartido,
+}: BarraRelojProps) {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const reloj = useTiendaPartido((s) => s.reloj);
@@ -22,6 +26,13 @@ export function BarraReloj({ onNuevoPartido }: BarraRelojProps) {
   const modoSoloMiEquipo = useTiendaPartido((s) => s.modoSoloMiEquipo);
   const cambiarModoSoloMiEquipo = useTiendaPartido(
     (s) => s.cambiarModoSoloMiEquipo,
+  );
+  const partidoActivo = useTiendaPartido((s) => s.partidoActivo);
+  const guardadoEn = useTiendaPartido((s) => s.guardadoEn);
+  const persistenciaAviso = useTiendaPartido((s) => s.persistenciaAviso);
+  const persistenciaError = useTiendaPartido((s) => s.persistenciaError);
+  const avisoRelojRetomado = useTiendaPartido(
+    (s) => s.avisoRelojRetomado,
   );
 
   const [ahora, setAhora] = useState(() => Date.now());
@@ -49,17 +60,28 @@ export function BarraReloj({ onNuevoPartido }: BarraRelojProps) {
   const puntosRival = marcador[EQUIPO_RIVAL_ID] ?? 0;
 
   const solicitarNuevoPartido = () => {
+    const resumenEventos =
+      eventos.length === 1 ? '1 evento' : `${eventos.length} eventos`;
     if (
-      eventos.length > 0 &&
+      partidoActivo &&
       !window.confirm(
-        `Se descartarán ${eventos.length} ${
-          eventos.length === 1 ? 'evento' : 'eventos'
-        } del partido actual; no hay guardado automático. ¿Querés volver a la configuración?`,
+        `El partido actual (${resumenEventos}) seguirá guardado como “en juego” y podrás retomarlo más tarde. ¿Querés volver a la configuración?`,
       )
     ) {
       return;
     }
-    onNuevoPartido();
+    void onNuevoPartido();
+  };
+
+  const solicitarFinalizarPartido = () => {
+    if (
+      !window.confirm(
+        `¿Finalizar el partido ${equipoPropio.nombre} vs. ${equipoRival.nombre}? El partido quedará guardado como finalizado.`,
+      )
+    ) {
+      return;
+    }
+    void onFinalizarPartido();
   };
 
   return (
@@ -184,7 +206,33 @@ export function BarraReloj({ onNuevoPartido }: BarraRelojProps) {
         >
           Nuevo partido
         </button>
+        <button
+          type="button"
+          className="btn-reloj btn-finalizar-partido"
+          onClick={solicitarFinalizarPartido}
+        >
+          Finalizar partido
+        </button>
+        <span
+          className={`estado-guardado ${persistenciaError ? 'error-persistencia' : ''} ${persistenciaAviso && !persistenciaError ? 'aviso-solo-memoria' : ''}`}
+          role={persistenciaError ? 'alert' : 'status'}
+          title={persistenciaError ?? persistenciaAviso ?? undefined}
+        >
+          {persistenciaError
+            ? 'Error al guardar'
+            : persistenciaAviso
+              ? 'Solo memoria · sin guardado'
+              : guardadoEn
+                ? `Guardado ${new Date(guardadoEn).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`
+                : 'Guardando…'}
+        </span>
       </div>
+      {avisoRelojRetomado && (
+        <p className="aviso-reloj-retomado" role="status">
+          Reloj pausado en {formatearRelojMs(restanteMs, false)}: verificá el
+          tiempo antes de continuar.
+        </p>
+      )}
     </header>
   );
 }

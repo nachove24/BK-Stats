@@ -183,6 +183,7 @@ export function validarConfiguracionPartido(
 export function crearPartidoDesdeConfiguracion(
   configuracion: ConfiguracionPartido,
   ahora: number,
+  partidoId = `partido-${ahora}`,
 ): PartidoConfigurado {
   const errores = validarConfiguracionPartido(configuracion);
   if (errores.length > 0) {
@@ -230,7 +231,7 @@ export function crearPartidoDesdeConfiguracion(
 
   return {
     partido: {
-      id: `partido-${ahora}`,
+      id: partidoId,
       equipos,
       jugadores,
       periodos: periodosRegulares,

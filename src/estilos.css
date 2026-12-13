@@ -180,6 +180,110 @@ button:disabled {
   white-space: nowrap;
 }
 
+.btn-finalizar-partido {
+  border-color: #fca5a5;
+  background-color: #991b1b;
+  white-space: nowrap;
+}
+
+.estado-guardado {
+  align-self: center;
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.estado-guardado.aviso-solo-memoria {
+  color: #fde68a;
+}
+
+.estado-guardado.error-persistencia {
+  color: #fca5a5;
+}
+
+.aviso-reloj-retomado {
+  flex: 1 0 100%;
+  margin: 0;
+  color: #fde68a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.aviso-persistencia,
+.estado-recuperacion {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #facc15;
+  border-radius: 8px;
+  background: #fefce8;
+  color: #854d0e;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.error-persistencia {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.tarjeta-retomar {
+  padding: 16px 18px;
+  border: 2px solid #38bdf8;
+  border-radius: 12px;
+  background: #eff6ff;
+}
+
+.tarjeta-retomar-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tarjeta-retomar h2 {
+  margin: 3px 0 0;
+  color: #0f172a;
+  font-size: 1.15rem;
+}
+
+.btn-retomar-partido {
+  min-height: 44px;
+  padding: 0 16px;
+  background: #0369a1;
+  color: #fff;
+  font-weight: 800;
+}
+
+.resumen-partido-guardado {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.equipo-resumen-guardado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #334155;
+  font-weight: 700;
+}
+
+.equipo-resumen-guardado strong {
+  color: #0f172a;
+  font-size: 1.25rem;
+}
+
+.periodo-resumen-guardado {
+  margin-left: auto;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
 /* Cola de pendientes */
 .cola-pendientes {
   display: flex;
@@ -943,6 +1047,16 @@ button:disabled {
     min-width: 68px;
   }
 
+  .btn-finalizar-partido,
+  .btn-nuevo-partido {
+    padding: 0 6px;
+    font-size: 0.68rem;
+  }
+
+  .estado-guardado {
+    font-size: 0.58rem;
+  }
+
   .cancha-zonas {
     gap: 2px;
     padding: 4px 8px;
@@ -1414,6 +1528,15 @@ button:disabled {
     grid-column: span 2;
   }
 
+  .estado-guardado {
+    grid-column: span 4;
+    text-align: center;
+  }
+
+  .aviso-reloj-retomado {
+    font-size: 0.75rem;
+  }
+
   .cancha-zonas {
     gap: 3px;
     padding: 5px;
@@ -1838,6 +1961,10 @@ button:disabled {
   font-size: 1rem;
 }
 
+.tarjeta-retomar-cabecera {
+  align-items: flex-start;
+}
+
 @media (max-width: 760px) {
   .configuracion-contenedor {
     gap: 12px;
@@ -1848,6 +1975,24 @@ button:disabled {
     align-items: flex-start;
     flex-direction: column;
     padding: 16px;
+  }
+
+  .tarjeta-retomar {
+    padding: 12px;
+  }
+
+  .tarjeta-retomar-cabecera {
+    flex-direction: column;
+  }
+
+  .resumen-partido-guardado {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+
+  .periodo-resumen-guardado {
+    width: 100%;
+    margin-left: 0;
   }
 
   .equipos-configuracion {
