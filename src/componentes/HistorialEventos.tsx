@@ -1,4 +1,5 @@
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
+import { etiquetaZona } from './CanchaZonas.tsx';
 import {
   describirEventoHistorial,
   etiquetaPeriodo,
@@ -35,6 +36,9 @@ export function HistorialEventos() {
               <span className="hist-accion">
                 {describirEventoHistorial(ev, partido)}
               </span>
+              {ev.zona && (
+                <span className="hist-zona">Zona: {etiquetaZona(ev.zona)}</span>
+              )}
               {ev.estado === 'pendiente' && (
                 <span className="hist-badge">Pendiente</span>
               )}

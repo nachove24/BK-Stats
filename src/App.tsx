@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BarraReloj } from './componentes/BarraReloj.tsx';
+import { CanchaZonas } from './componentes/CanchaZonas.tsx';
 import { ColaPendientes } from './componentes/ColaPendientes.tsx';
 import { HistorialEventos } from './componentes/HistorialEventos.tsx';
 import { TablaJugadores } from './componentes/TablaJugadores.tsx';
@@ -64,6 +65,7 @@ export function App() {
   return (
     <div className="app-contenedor">
       <BarraReloj />
+      <CanchaZonas />
       <ColaPendientes />
       <main className="zona-principal">
         <TablaJugadores />

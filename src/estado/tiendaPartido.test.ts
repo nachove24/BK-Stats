@@ -28,6 +28,66 @@ describe('tiendaPartido (Zustand store)', () => {
     expect(tienda.getState().reloj.corriendo).toBe(true);
   });
 
+  it('guarda la zona armada en el evento y la desarma al registrar una acción', () => {
+    const tienda = crearTiendaPartido();
+    const ahora = 20_000;
+
+    tienda.getState().armarZona('izq-pintura', ahora);
+    const evento = tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: EQUIPO_PROPIO_ID,
+        jugadorId: 'p4',
+      },
+      ahora + 1_000,
+    );
+
+    expect(evento.zona).toBe('izq-pintura');
+    expect(tienda.getState().zonaActiva).toBeNull();
+  });
+
+  it('no agrega una zona que venció hace más de ocho segundos', () => {
+    const tienda = crearTiendaPartido();
+
+    tienda.getState().armarZona('der-pintura', 20_000);
+    const evento = tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: EQUIPO_PROPIO_ID,
+        jugadorId: 'p4',
+      },
+      28_001,
+    );
+
+    expect(evento.zona).toBeUndefined();
+    expect(tienda.getState().zonaActiva).toBeNull();
+  });
+
+  it('desarma una zona al tocarla de nuevo', () => {
+    const tienda = crearTiendaPartido();
+
+    tienda.getState().armarZona('izq-pintura', 20_000);
+    tienda.getState().armarZona('izq-pintura', 21_000);
+
+    expect(tienda.getState().zonaActiva).toBeNull();
+  });
+
+  it('crea una acción sin zona cuando no hay ninguna armada', () => {
+    const tienda = crearTiendaPartido();
+
+    const evento = tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: EQUIPO_PROPIO_ID,
+        jugadorId: 'p4',
+      },
+      20_000,
+    );
+
+    expect(evento.zona).toBeUndefined();
+    expect(tienda.getState().zonaActiva).toBeNull();
+  });
+
   it('flujo tiro convertido + asistencia actualiza marcador, estadísticas y cierra la ventanita', () => {
     const tienda = crearTiendaPartido();
     const t0 = 10_000;

@@ -34,17 +34,25 @@ export interface EntradaRegistroInmediato<T extends TipoEvento = TipoEvento> {
   datos?: Partial<DatosEventoPorTipo[T]>;
 }
 
+export interface ZonaActiva {
+  id: string;
+  marcaTiempo: number;
+}
+
 export interface EstadoTiendaPartido {
   partido: Partido;
   eventos: Evento[];
   reloj: Reloj;
   eventoActivoId: string | null;
+  zonaActiva: ZonaActiva | null;
 
   alternarReloj: (ahora: number) => void;
   iniciarReloj: (ahora: number) => void;
   pausarReloj: (ahora: number) => void;
   ajustarReloj: (deltaMs: number, ahora: number) => void;
   siguientePeriodo: () => void;
+  armarZona: (id: string, ahora: number) => void;
+  desarmarZona: () => void;
 
   registrarEventoInmediato: <T extends TipoEvento>(
     entrada: EntradaRegistroInmediato<T>,
@@ -67,6 +75,7 @@ export function crearTiendaPartido(
   return create<EstadoTiendaPartido>((set, get) => ({
     partido: partidoInicial,
     eventos: [],
+    zonaActiva: null,
     reloj: crearReloj({
       periodosRegulares: partidoInicial.periodos,
       ...configReloj,
@@ -98,14 +107,42 @@ export function crearTiendaPartido(
         reloj: avanzarPeriodoReloj(estado.reloj),
       })),
 
+    armarZona: (id, ahora) =>
+      set((estado) => ({
+        zonaActiva:
+          estado.zonaActiva?.id === id ? null : { id, marcaTiempo: ahora },
+      })),
+
+    desarmarZona: () => set({ zonaActiva: null }),
+
     registrarEventoInmediato: (entrada, ahora) => {
-      const { partido, reloj, eventos } = get();
+      const { partido, reloj, eventos, zonaActiva } = get();
       const relojMs = relojMsParaEvento(reloj, ahora);
+      const esAccionDeJugador =
+        entrada.jugadorId !== undefined &&
+        [
+          'tiro2',
+          'tiro3',
+          'tiroLibre',
+          'rebote',
+          'falta',
+          'robo',
+          'perdida',
+          'tapon',
+        ].includes(entrada.tipo);
+      const zonaDelEvento =
+        esAccionDeJugador &&
+        zonaActiva &&
+        ahora >= zonaActiva.marcaTiempo &&
+        ahora - zonaActiva.marcaTiempo <= 8_000
+          ? zonaActiva.id
+          : undefined;
 
       const nuevoEvento = crearEvento({
         partidoId: partido.id,
         periodo: reloj.periodo,
         relojMs,
+        zona: zonaDelEvento,
         equipoId: entrada.equipoId,
         jugadorId: entrada.jugadorId,
         tipo: entrada.tipo,
@@ -119,6 +156,7 @@ export function crearTiendaPartido(
       set({
         eventos: nuevosEventos,
         reloj: nuevoReloj,
+        zonaActiva: esAccionDeJugador ? null : zonaActiva,
         eventoActivoId:
           nuevoEvento.estado === 'pendiente' ? nuevoEvento.id : null,
       });
