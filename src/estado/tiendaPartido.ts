@@ -26,6 +26,11 @@ import type {
   Partido,
   TipoEvento,
 } from '../dominio/tipos.ts';
+import {
+  COLORES_EQUIPO_INICIALES,
+  crearPartidoDesdeConfiguracion,
+  type ConfiguracionPartido,
+} from '../util/configuracionPartido.ts';
 
 export interface EntradaRegistroInmediato<T extends TipoEvento = TipoEvento> {
   tipo: T;
@@ -47,7 +52,9 @@ export interface EstadoTiendaPartido {
   zonaActiva: ZonaActiva | null;
   equipoSeleccionadoId: string;
   modoSoloMiEquipo: boolean;
+  coloresEquipos: Record<string, string>;
 
+  iniciarPartido: (configuracion: ConfiguracionPartido, ahora: number) => void;
   alternarReloj: (ahora: number) => void;
   iniciarReloj: (ahora: number) => void;
   pausarReloj: (ahora: number) => void;
@@ -88,11 +95,26 @@ export function crearTiendaPartido(
     zonaActiva: null,
     equipoSeleccionadoId: EQUIPO_PROPIO_ID,
     modoSoloMiEquipo: false,
+    coloresEquipos: { ...COLORES_EQUIPO_INICIALES },
     reloj: crearReloj({
       periodosRegulares: partidoInicial.periodos,
       ...configReloj,
     }),
     eventoActivoId: null,
+
+    iniciarPartido: (configuracion, ahora) => {
+      const resultado = crearPartidoDesdeConfiguracion(configuracion, ahora);
+      set({
+        partido: resultado.partido,
+        eventos: [],
+        reloj: crearReloj(resultado.configReloj),
+        eventoActivoId: null,
+        zonaActiva: null,
+        equipoSeleccionadoId: EQUIPO_PROPIO_ID,
+        modoSoloMiEquipo: resultado.modoSoloMiEquipo,
+        coloresEquipos: resultado.coloresEquipos,
+      });
+    },
 
     alternarReloj: (ahora) =>
       set((estado) => ({

@@ -1,0 +1,481 @@
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  EQUIPO_PROPIO_ID,
+  EQUIPO_RIVAL_ID,
+  PARTIDO_PRUEBA,
+} from '../datosPrueba.ts';
+import { CONFIG_RELOJ_POR_DEFECTO } from '../dominio/reloj.ts';
+import {
+  crearConfiguracionVacia,
+  PALETA_COLORES_EQUIPO,
+  validarConfiguracionPartido,
+  type ConfiguracionPartido,
+  type EquipoConfiguracion,
+  type JugadorConfiguracion,
+} from '../util/configuracionPartido.ts';
+
+interface PantallaConfiguracionProps {
+  onIniciar: (configuracion: ConfiguracionPartido, ahora: number) => void;
+}
+
+const INDICES_EQUIPO = [0, 1] as const;
+
+export function PantallaConfiguracion({
+  onIniciar,
+}: PantallaConfiguracionProps) {
+  const [configuracion, setConfiguracion] = useState(crearConfiguracionVacia);
+  const [intentoIniciar, setIntentoIniciar] = useState(false);
+  const siguienteId = useRef(0);
+
+  const errores = useMemo(
+    () =>
+      intentoIniciar ? validarConfiguracionPartido(configuracion) : [],
+    [configuracion, intentoIniciar],
+  );
+  const errorDe = (campo: string) =>
+    errores.find((error) => error.campo === campo)?.mensaje;
+
+  const actualizarEquipo = (
+    indice: 0 | 1,
+    actualizar: (equipo: EquipoConfiguracion) => EquipoConfiguracion,
+  ) => {
+    setConfiguracion((anterior) => {
+      const equipos: [EquipoConfiguracion, EquipoConfiguracion] = [
+        indice === 0
+          ? actualizar(anterior.equipos[0])
+          : anterior.equipos[0],
+        indice === 1
+          ? actualizar(anterior.equipos[1])
+          : anterior.equipos[1],
+      ];
+      return { ...anterior, equipos };
+    });
+  };
+
+  const actualizarJugador = (
+    indiceEquipo: 0 | 1,
+    jugadorId: string,
+    actualizar: (jugador: JugadorConfiguracion) => JugadorConfiguracion,
+  ) => {
+    actualizarEquipo(indiceEquipo, (equipo) => ({
+      ...equipo,
+      jugadores: equipo.jugadores.map((jugador) =>
+        jugador.id === jugadorId ? actualizar(jugador) : jugador,
+      ),
+    }));
+  };
+
+  const agregarJugador = (indiceEquipo: 0 | 1) => {
+    const lado = indiceEquipo === 0 ? 'local' : 'rival';
+    const jugador: JugadorConfiguracion = {
+      id: `nuevo-${lado}-${siguienteId.current + 1}`,
+      numero: '',
+      nombre: '',
+      inicial: false,
+    };
+    siguienteId.current += 1;
+    actualizarEquipo(indiceEquipo, (equipo) => ({
+      ...equipo,
+      jugadores: [...equipo.jugadores, jugador],
+    }));
+  };
+
+  const cargarEjemplo = () => {
+    const equipoLocal = PARTIDO_PRUEBA.equipos[0];
+    const equipoRival = PARTIDO_PRUEBA.equipos[1];
+    const titularesLocal = new Set(
+      PARTIDO_PRUEBA.quintetosIniciales?.[EQUIPO_PROPIO_ID] ?? [],
+    );
+    const titularesRival = new Set(
+      PARTIDO_PRUEBA.quintetosIniciales?.[EQUIPO_RIVAL_ID] ?? [],
+    );
+    const equipos: [EquipoConfiguracion, EquipoConfiguracion] = [
+      {
+        nombre: equipoLocal.nombre,
+        colorId: 'azul',
+        jugadores: PARTIDO_PRUEBA.jugadores
+          .filter((jugador) => jugador.equipoId === EQUIPO_PROPIO_ID)
+          .map((jugador) => ({
+            id: jugador.id,
+            numero: String(jugador.numero),
+            nombre: jugador.nombre,
+            inicial: titularesLocal.has(jugador.id),
+          })),
+      },
+      {
+        nombre: equipoRival.nombre,
+        colorId: 'rojo',
+        jugadores: PARTIDO_PRUEBA.jugadores
+          .filter((jugador) => jugador.equipoId === EQUIPO_RIVAL_ID)
+          .map((jugador) => ({
+            id: jugador.id,
+            numero: String(jugador.numero),
+            nombre: jugador.nombre,
+            inicial: titularesRival.has(jugador.id),
+          })),
+      },
+    ];
+
+    setConfiguracion({
+      equipos,
+      duracionPeriodoMinutos: String(
+        CONFIG_RELOJ_POR_DEFECTO.duracionPeriodoMs / 60_000,
+      ),
+      periodosRegulares: String(PARTIDO_PRUEBA.periodos),
+      duracionProrrogaMinutos: String(
+        CONFIG_RELOJ_POR_DEFECTO.duracionProrrogaMs / 60_000,
+      ),
+      modoSoloMiEquipo: false,
+    });
+    setIntentoIniciar(false);
+  };
+
+  const enviarFormulario = (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    setIntentoIniciar(true);
+    if (validarConfiguracionPartido(configuracion).length > 0) return;
+    onIniciar(configuracion, Date.now());
+  };
+
+  return (
+    <main className="configuracion-contenedor">
+      <header className="configuracion-cabecera">
+        <div>
+          <span className="configuracion-etiqueta">BK-Stats</span>
+          <h1>Nuevo partido</h1>
+          <p>Configurá equipos, planteles, quintetos y reloj antes de empezar.</p>
+        </div>
+        <button
+          type="button"
+          className="btn-cargar-ejemplo"
+          onClick={cargarEjemplo}
+        >
+          Cargar ejemplo
+        </button>
+      </header>
+
+      <form className="formulario-partido" onSubmit={enviarFormulario} noValidate>
+        <section className="seccion-configuracion">
+          <h2>Equipos y planteles</h2>
+          <div className="equipos-configuracion">
+            {INDICES_EQUIPO.map((indiceEquipo) => {
+              const equipo = configuracion.equipos[indiceEquipo];
+              const lado = indiceEquipo === 0 ? 'local' : 'rival';
+              const tituloLado = indiceEquipo === 0 ? 'Local' : 'Rival';
+              const campoEquipo = `equipos.${indiceEquipo}`;
+
+              return (
+                <section
+                  key={lado}
+                  className="equipo-configuracion"
+                  style={{
+                    borderTopColor:
+                      PALETA_COLORES_EQUIPO.find(
+                        (color) => color.id === equipo.colorId,
+                      )?.valor ?? '#64748b',
+                  }}
+                  aria-label={`Configuración del equipo ${tituloLado}`}
+                >
+                  <h3>{tituloLado}</h3>
+
+                  <label className="campo-configuracion">
+                    Nombre del equipo
+                    <input
+                      type="text"
+                      value={equipo.nombre}
+                      maxLength={40}
+                      autoComplete="off"
+                      onChange={(evento) => {
+                        const nombre = evento.currentTarget.value;
+                        actualizarEquipo(indiceEquipo, (anterior) => ({
+                          ...anterior,
+                          nombre,
+                        }));
+                      }}
+                    />
+                    {errorDe(`${campoEquipo}.nombre`) && (
+                      <span className="error-campo">
+                        {errorDe(`${campoEquipo}.nombre`)}
+                      </span>
+                    )}
+                  </label>
+
+                  <fieldset className="selector-color">
+                    <legend>Color del equipo</legend>
+                    <div className="opciones-color">
+                      {PALETA_COLORES_EQUIPO.map((color) => (
+                        <label key={color.id} className="opcion-color">
+                          <input
+                            type="radio"
+                            name={`color-${lado}`}
+                            value={color.id}
+                            checked={equipo.colorId === color.id}
+                            onChange={() =>
+                              actualizarEquipo(indiceEquipo, (anterior) => ({
+                                ...anterior,
+                                colorId: color.id,
+                              }))
+                            }
+                          />
+                          <span
+                            className="muestra-color"
+                            style={{ backgroundColor: color.valor }}
+                          />
+                          {color.nombre}
+                        </label>
+                      ))}
+                    </div>
+                    {errorDe(`${campoEquipo}.colorId`) && (
+                      <span className="error-campo">
+                        {errorDe(`${campoEquipo}.colorId`)}
+                      </span>
+                    )}
+                  </fieldset>
+
+                  <div className="cabecera-plantel">
+                    <h4>Plantel</h4>
+                    <span>{equipo.jugadores.length}/15</span>
+                  </div>
+                  {errorDe(`${campoEquipo}.jugadores`) && (
+                    <p className="error-campo error-plantel" role="alert">
+                      {errorDe(`${campoEquipo}.jugadores`)}
+                    </p>
+                  )}
+                  {errorDe(`${campoEquipo}.quintetoInicial`) && (
+                    <p className="error-campo error-plantel" role="alert">
+                      {errorDe(`${campoEquipo}.quintetoInicial`)}
+                    </p>
+                  )}
+
+                  <div className="jugadores-configuracion">
+                    {equipo.jugadores.map((jugador, indiceJugador) => {
+                      const campoJugador =
+                        `${campoEquipo}.jugadores.${indiceJugador}`;
+                      return (
+                        <div
+                          key={jugador.id}
+                          className="jugador-configuracion"
+                        >
+                          <label className="campo-jugador-configuracion campo-numero">
+                            <span>Número</span>
+                            <input
+                              type="number"
+                              min="0"
+                              max="99"
+                              step="1"
+                              value={jugador.numero}
+                              aria-label={`Número del jugador ${indiceJugador + 1} de ${tituloLado}`}
+                              onChange={(evento) => {
+                                const numero = evento.currentTarget.value;
+                                actualizarJugador(
+                                  indiceEquipo,
+                                  jugador.id,
+                                  (anterior) => ({
+                                    ...anterior,
+                                    numero,
+                                  }),
+                                );
+                              }}
+                            />
+                            {errorDe(`${campoJugador}.numero`) && (
+                              <span className="error-campo">
+                                {errorDe(`${campoJugador}.numero`)}
+                              </span>
+                            )}
+                          </label>
+                          <label className="campo-jugador-configuracion campo-nombre-jugador">
+                            <span>Nombre</span>
+                            <input
+                              type="text"
+                              value={jugador.nombre}
+                              maxLength={40}
+                              autoComplete="off"
+                              aria-label={`Nombre del jugador ${indiceJugador + 1} de ${tituloLado}`}
+                              onChange={(evento) => {
+                                const nombre = evento.currentTarget.value;
+                                actualizarJugador(
+                                  indiceEquipo,
+                                  jugador.id,
+                                  (anterior) => ({
+                                    ...anterior,
+                                    nombre,
+                                  }),
+                                );
+                              }}
+                            />
+                            {errorDe(`${campoJugador}.nombre`) && (
+                              <span className="error-campo">
+                                {errorDe(`${campoJugador}.nombre`)}
+                              </span>
+                            )}
+                          </label>
+                          <label className="check-titular">
+                            <input
+                              type="checkbox"
+                              checked={jugador.inicial}
+                              onChange={(evento) => {
+                                const inicial = evento.currentTarget.checked;
+                                actualizarJugador(
+                                  indiceEquipo,
+                                  jugador.id,
+                                  (anterior) => ({
+                                    ...anterior,
+                                    inicial,
+                                  }),
+                                );
+                              }}
+                            />
+                            Titular
+                          </label>
+                          <button
+                            type="button"
+                            className="btn-quitar-jugador"
+                            disabled={equipo.jugadores.length <= 5}
+                            aria-label={`Quitar jugador ${jugador.nombre || indiceJugador + 1} de ${tituloLado}`}
+                            onClick={() =>
+                              actualizarEquipo(indiceEquipo, (anterior) => ({
+                                ...anterior,
+                                jugadores: anterior.jugadores.filter(
+                                  (actual) => actual.id !== jugador.id,
+                                ),
+                              }))
+                            }
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-agregar-jugador"
+                    disabled={equipo.jugadores.length >= 15}
+                    onClick={() => agregarJugador(indiceEquipo)}
+                  >
+                    Agregar jugador
+                  </button>
+                  <p className="ayuda-quinteto">
+                    Titulares: {equipo.jugadores.filter((j) => j.inicial).length}
+                    /5
+                  </p>
+                </section>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="seccion-configuracion seccion-secundaria">
+          <h2>Reloj y registro</h2>
+          <div className="configuracion-reloj">
+            <label className="campo-configuracion">
+              Duración de cada período (minutos)
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={configuracion.duracionPeriodoMinutos}
+                onChange={(evento) => {
+                  const duracionPeriodoMinutos = evento.currentTarget.value;
+                  setConfiguracion((anterior) => ({
+                    ...anterior,
+                    duracionPeriodoMinutos,
+                  }));
+                }}
+              />
+              {errorDe('duracionPeriodoMinutos') && (
+                <span className="error-campo">
+                  {errorDe('duracionPeriodoMinutos')}
+                </span>
+              )}
+            </label>
+            <label className="campo-configuracion">
+              Períodos regulares
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={configuracion.periodosRegulares}
+                onChange={(evento) => {
+                  const periodosRegulares = evento.currentTarget.value;
+                  setConfiguracion((anterior) => ({
+                    ...anterior,
+                    periodosRegulares,
+                  }));
+                }}
+              />
+              {errorDe('periodosRegulares') && (
+                <span className="error-campo">
+                  {errorDe('periodosRegulares')}
+                </span>
+              )}
+            </label>
+            <label className="campo-configuracion">
+              Duración de prórroga (minutos)
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={configuracion.duracionProrrogaMinutos}
+                onChange={(evento) => {
+                  const duracionProrrogaMinutos = evento.currentTarget.value;
+                  setConfiguracion((anterior) => ({
+                    ...anterior,
+                    duracionProrrogaMinutos,
+                  }));
+                }}
+              />
+              {errorDe('duracionProrrogaMinutos') && (
+                <span className="error-campo">
+                  {errorDe('duracionProrrogaMinutos')}
+                </span>
+              )}
+            </label>
+          </div>
+          <fieldset className="selector-modo-configuracion">
+            <legend>Modo de registro</legend>
+            <label>
+              <input
+                type="radio"
+                name="modo-inicial"
+                checked={!configuracion.modoSoloMiEquipo}
+                onChange={() =>
+                  setConfiguracion((anterior) => ({
+                    ...anterior,
+                    modoSoloMiEquipo: false,
+                  }))
+                }
+              />
+              Ambos equipos
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="modo-inicial"
+                checked={configuracion.modoSoloMiEquipo}
+                onChange={() =>
+                  setConfiguracion((anterior) => ({
+                    ...anterior,
+                    modoSoloMiEquipo: true,
+                  }))
+                }
+              />
+              Solo mi equipo
+            </label>
+          </fieldset>
+        </section>
+
+        {intentoIniciar && errores.length > 0 && (
+          <p className="resumen-errores" role="alert">
+            Revisá los campos marcados antes de empezar el partido.
+          </p>
+        )}
+        <div className="acciones-configuracion">
+          <button type="submit" className="btn-empezar-partido">
+            Empezar partido
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}

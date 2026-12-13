@@ -174,6 +174,12 @@ button:disabled {
   background-color: #7f1d1d;
 }
 
+.btn-nuevo-partido {
+  border-color: #67e8f9;
+  background-color: #0e7490;
+  white-space: nowrap;
+}
+
 /* Cola de pendientes */
 .cola-pendientes {
   display: flex;
@@ -1514,5 +1520,365 @@ button:disabled {
 @media (max-width: 960px) {
   .zona-principal {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Configuración previa del partido */
+.configuracion-contenedor {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(100%, 1240px);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px;
+  user-select: text;
+}
+
+.configuracion-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.configuracion-etiqueta {
+  color: #7dd3fc;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.configuracion-cabecera h1 {
+  margin: 4px 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.configuracion-cabecera p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.btn-cargar-ejemplo,
+.btn-agregar-jugador,
+.btn-quitar-jugador,
+.btn-empezar-partido {
+  min-height: 42px;
+  padding: 0 14px;
+  font-weight: 700;
+}
+
+.btn-cargar-ejemplo {
+  flex: 0 0 auto;
+  border-color: #64748b;
+  background: #334155;
+  color: #fff;
+}
+
+.formulario-partido {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.seccion-configuracion {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.seccion-configuracion > h2 {
+  margin: 0 0 12px;
+  color: #0f172a;
+  font-size: 1.15rem;
+}
+
+.equipos-configuracion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.equipo-configuracion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-top: 5px solid;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.equipo-configuracion h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.campo-configuracion,
+.campo-jugador-configuracion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.campo-configuracion input,
+.campo-jugador-configuracion input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid #94a3b8;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+.campo-configuracion input:focus,
+.campo-jugador-configuracion input:focus {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.selector-color,
+.selector-modo-configuracion {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+.selector-color legend,
+.selector-modo-configuracion legend {
+  padding: 0 4px;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.opciones-color {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.opcion-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.muestra-color {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.3);
+  border-radius: 50%;
+}
+
+.cabecera-plantel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  border-top: 1px solid #cbd5e1;
+}
+
+.cabecera-plantel h4 {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+}
+
+.cabecera-plantel span,
+.ayuda-quinteto {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.jugadores-configuracion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jugador-configuracion {
+  display: grid;
+  grid-template-columns: 68px minmax(110px, 1fr) 82px 70px;
+  align-items: start;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.campo-jugador-configuracion {
+  font-size: 0.72rem;
+}
+
+.campo-jugador-configuracion input {
+  min-height: 34px;
+  padding: 4px 7px;
+}
+
+.check-titular {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.check-titular input,
+.selector-modo-configuracion input,
+.opcion-color input {
+  accent-color: #2563eb;
+}
+
+.btn-quitar-jugador {
+  min-height: 34px;
+  padding: 0 8px;
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #991b1b;
+  font-size: 0.74rem;
+}
+
+.btn-agregar-jugador {
+  align-self: flex-start;
+  min-height: 36px;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.82rem;
+}
+
+.ayuda-quinteto {
+  margin: -4px 0 0;
+}
+
+.error-campo {
+  color: #b91c1c;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.error-plantel {
+  margin: -6px 0 0;
+}
+
+.seccion-secundaria {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.configuracion-reloj {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.selector-modo-configuracion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.selector-modo-configuracion label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #334155;
+  font-weight: 700;
+}
+
+.resumen-errores {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-weight: 700;
+}
+
+.acciones-configuracion {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-empezar-partido {
+  min-width: 190px;
+  min-height: 48px;
+  background: #15803d;
+  color: #fff;
+  font-size: 1rem;
+}
+
+@media (max-width: 760px) {
+  .configuracion-contenedor {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .configuracion-cabecera {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .equipos-configuracion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jugador-configuracion {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  .check-titular {
+    grid-column: 1 / 2;
+  }
+
+  .btn-quitar-jugador {
+    grid-column: 2 / 3;
+    justify-self: end;
+  }
+
+  .configuracion-reloj {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .acciones-configuracion {
+    position: sticky;
+    bottom: 0;
+    padding: 8px 0;
+    background: #f1f5f9;
+  }
+
+  .btn-empezar-partido {
+    width: 100%;
   }
 }

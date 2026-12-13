@@ -11,6 +11,7 @@ export function HistorialEventos() {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const reloj = useTiendaPartido((s) => s.reloj);
+  const coloresEquipos = useTiendaPartido((s) => s.coloresEquipos);
 
   const recientes = [...eventos].reverse();
 
@@ -32,6 +33,13 @@ export function HistorialEventos() {
                     ? 'equipo-rival'
                     : ''
                 }`}
+                style={{
+                  color: coloresEquipos[ev.equipoId ?? ''] ?? '#64748b',
+                  borderColor: coloresEquipos[ev.equipoId ?? ''] ?? '#64748b',
+                  backgroundColor: `${
+                    coloresEquipos[ev.equipoId ?? ''] ?? '#64748b'
+                  }22`,
+                }}
               >
                 {partido.equipos.find((equipo) => equipo.id === ev.equipoId)
                   ?.nombre ?? 'Sin equipo'}

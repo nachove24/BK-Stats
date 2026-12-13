@@ -70,6 +70,7 @@ export function VentanitaSeguimiento() {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const eventoActivoId = useTiendaPartido((s) => s.eventoActivoId);
+  const coloresEquipos = useTiendaPartido((s) => s.coloresEquipos);
   const actualizarEventoActivo = useTiendaPartido(
     (s) => s.actualizarEventoActivo,
   );
@@ -202,7 +203,14 @@ export function VentanitaSeguimiento() {
           );
           return (
             <div className="opciones-equipo">
-              <span className="etiqueta-equipo-opciones">
+              <span
+                className="etiqueta-equipo-opciones"
+                style={{
+                  color: opciones[0]
+                    ? coloresEquipos[opciones[0].equipo.id] ?? '#334155'
+                    : undefined,
+                }}
+              >
                 {opciones[0]?.equipo.nombre ?? 'Compañeros en pista'}
               </span>
               <div className="opciones-grid">
@@ -250,7 +258,14 @@ export function VentanitaSeguimiento() {
 
                 return (
                   <div key={equipo.id} className="columna-equipo-rebote">
-                    <h3 className="etiqueta-equipo-opciones">{equipo.nombre}</h3>
+                    <h3
+                      className="etiqueta-equipo-opciones"
+                      style={{
+                        color: coloresEquipos[equipo.id] ?? '#334155',
+                      }}
+                    >
+                      {equipo.nombre}
+                    </h3>
                     <div className="opciones-grid">
                       {jugadores.map(({ jugador }) => {
                         const rebote = crearReboteIndividual(
@@ -378,7 +393,12 @@ export function VentanitaSeguimiento() {
               );
               return (
                 <div key={equipo.id} className="opciones-equipo">
-                  <h3 className="etiqueta-equipo-opciones">
+                  <h3
+                    className="etiqueta-equipo-opciones"
+                    style={{
+                      color: coloresEquipos[equipo.id] ?? '#334155',
+                    }}
+                  >
                     {equipo.nombre}
                   </h3>
                   <div className="opciones-grid">
@@ -464,6 +484,13 @@ export function VentanitaSeguimiento() {
                   ? 'equipo-rival'
                   : ''
               }`}
+              style={{
+                color: coloresEquipos[evento.equipoId ?? ''] ?? '#64748b',
+                borderColor: coloresEquipos[evento.equipoId ?? ''] ?? '#64748b',
+                backgroundColor: `${
+                  coloresEquipos[evento.equipoId ?? ''] ?? '#64748b'
+                }22`,
+              }}
             >
               {partido.equipos.find((equipo) => equipo.id === evento.equipoId)
                 ?.nombre ?? 'Sin equipo'}

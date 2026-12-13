@@ -5,10 +5,15 @@ import { obtenerRestanteMs, periodoTerminado } from '../dominio/reloj.ts';
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
 import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 
-export function BarraReloj() {
+interface BarraRelojProps {
+  onNuevoPartido: () => void;
+}
+
+export function BarraReloj({ onNuevoPartido }: BarraRelojProps) {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const reloj = useTiendaPartido((s) => s.reloj);
+  const coloresEquipos = useTiendaPartido((s) => s.coloresEquipos);
   const alternarReloj = useTiendaPartido((s) => s.alternarReloj);
   const pausarReloj = useTiendaPartido((s) => s.pausarReloj);
   const ajustarReloj = useTiendaPartido((s) => s.ajustarReloj);
@@ -43,17 +48,55 @@ export function BarraReloj() {
   const puntosPropio = marcador[EQUIPO_PROPIO_ID] ?? 0;
   const puntosRival = marcador[EQUIPO_RIVAL_ID] ?? 0;
 
+  const solicitarNuevoPartido = () => {
+    if (
+      eventos.length > 0 &&
+      !window.confirm(
+        `Se descartarán ${eventos.length} ${
+          eventos.length === 1 ? 'evento' : 'eventos'
+        } del partido actual; no hay guardado automático. ¿Querés volver a la configuración?`,
+      )
+    ) {
+      return;
+    }
+    onNuevoPartido();
+  };
+
   return (
     <header className="barra-reloj">
       <div className="marcador-bloque">
         <div className="equipo-marcador">
-          <span className="equipo-nombre">{equipoPropio.nombre}</span>
-          <span className="equipo-puntos">{puntosPropio}</span>
+          <span
+            className="equipo-nombre"
+            style={{ color: coloresEquipos[EQUIPO_PROPIO_ID] ?? '#cbd5e1' }}
+          >
+            {equipoPropio.nombre}
+          </span>
+          <span
+            className="equipo-puntos"
+            style={{
+              borderBottom: `3px solid ${coloresEquipos[EQUIPO_PROPIO_ID] ?? '#2563eb'}`,
+            }}
+          >
+            {puntosPropio}
+          </span>
         </div>
         <span className="marcador-sep">—</span>
         <div className="equipo-marcador">
-          <span className="equipo-puntos rival">{puntosRival}</span>
-          <span className="equipo-nombre">{equipoRival.nombre}</span>
+          <span
+            className="equipo-puntos rival"
+            style={{
+              borderBottom: `3px solid ${coloresEquipos[EQUIPO_RIVAL_ID] ?? '#dc2626'}`,
+            }}
+          >
+            {puntosRival}
+          </span>
+          <span
+            className="equipo-nombre"
+            style={{ color: coloresEquipos[EQUIPO_RIVAL_ID] ?? '#cbd5e1' }}
+          >
+            {equipoRival.nombre}
+          </span>
         </div>
       </div>
 
@@ -133,6 +176,13 @@ export function BarraReloj() {
           title="Deshacer último evento (Ctrl+Z)"
         >
           Deshacer
+        </button>
+        <button
+          type="button"
+          className="btn-reloj btn-nuevo-partido"
+          onClick={solicitarNuevoPartido}
+        >
+          Nuevo partido
         </button>
       </div>
     </header>

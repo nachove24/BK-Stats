@@ -3,6 +3,7 @@ import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { quintetoEnPista } from '../dominio/pista.ts';
 import { obtenerRestanteMs } from '../dominio/reloj.ts';
+import type { ConfiguracionPartido } from '../util/configuracionPartido.ts';
 import { crearTiendaPartido } from './tiendaPartido.ts';
 
 function obtenerQuintetoActual(
@@ -19,7 +20,87 @@ function obtenerQuintetoActual(
   ).quinteto;
 }
 
+function crearConfiguracionNueva(): ConfiguracionPartido {
+  const crearEquipo = (
+    nombre: string,
+    colorId: 'azul' | 'rojo',
+    prefijo: string,
+  ) => ({
+    nombre,
+    colorId,
+    jugadores: Array.from({ length: 6 }, (_, indice) => ({
+      id: `${prefijo}-${indice + 1}`,
+      numero: String(indice + 1),
+      nombre: `${nombre} ${indice + 1}`,
+      inicial: indice < 5,
+    })),
+  });
+
+  return {
+    equipos: [
+      crearEquipo('Los Halcones', 'azul', 'halcon'),
+      crearEquipo('Visitantes', 'rojo', 'visitante'),
+    ],
+    duracionPeriodoMinutos: '8',
+    periodosRegulares: '3',
+    duracionProrrogaMinutos: '4',
+    modoSoloMiEquipo: true,
+  };
+}
+
 describe('tiendaPartido (Zustand store)', () => {
+  it('iniciarPartido reemplaza el partido y deja el nuevo juego limpio', () => {
+    const tienda = crearTiendaPartido();
+    const configuracion = crearConfiguracionNueva();
+    const ahora = 50_000;
+
+    tienda.getState().registrarEventoInmediato(
+      { tipo: 'tiro2', equipoId: EQUIPO_PROPIO_ID, jugadorId: 'p4' },
+      ahora,
+    );
+    tienda.getState().armarZona('izq-pintura', ahora);
+    tienda.getState().iniciarPartido(configuracion, ahora + 1);
+
+    const estado = tienda.getState();
+    const stats = calcularEstadisticas(estado.partido, estado.eventos);
+    expect(estado.eventos).toEqual([]);
+    expect(estado.eventoActivoId).toBeNull();
+    expect(estado.zonaActiva).toBeNull();
+    expect(estado.reloj.periodo).toBe(1);
+    expect(estado.reloj.corriendo).toBe(false);
+    expect(estado.reloj.config).toEqual({
+      duracionPeriodoMs: 8 * 60_000,
+      periodosRegulares: 3,
+      duracionProrrogaMs: 4 * 60_000,
+    });
+    expect(obtenerRestanteMs(estado.reloj, ahora + 1)).toBe(8 * 60_000);
+    expect(estado.partido.equipos.map((equipo) => equipo.nombre)).toEqual([
+      'Los Halcones',
+      'Visitantes',
+    ]);
+    expect(estado.partido.quintetosIniciales?.[EQUIPO_PROPIO_ID]).toEqual([
+      'halcon-1',
+      'halcon-2',
+      'halcon-3',
+      'halcon-4',
+      'halcon-5',
+    ]);
+    expect(obtenerQuintetoActual(tienda)).toEqual([
+      'halcon-1',
+      'halcon-2',
+      'halcon-3',
+      'halcon-4',
+      'halcon-5',
+    ]);
+    expect(stats.marcador[EQUIPO_PROPIO_ID]).toBe(0);
+    expect(stats.marcador[EQUIPO_RIVAL_ID]).toBe(0);
+    expect(estado.modoSoloMiEquipo).toBe(true);
+    expect(estado.coloresEquipos).toEqual({
+      [EQUIPO_PROPIO_ID]: '#2563eb',
+      [EQUIPO_RIVAL_ID]: '#dc2626',
+    });
+  });
+
   it('el partido de ejemplo tiene siete jugadores rivales y un quinteto inicial', () => {
     const tienda = crearTiendaPartido();
     const estado = tienda.getState();

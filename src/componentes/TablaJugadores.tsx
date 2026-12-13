@@ -33,6 +33,7 @@ export function TablaJugadores({
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const reloj = useTiendaPartido((s) => s.reloj);
+  const coloresEquipos = useTiendaPartido((s) => s.coloresEquipos);
   const equipoSeleccionadoId = useTiendaPartido(
     (s) => s.equipoSeleccionadoId,
   );
@@ -53,6 +54,12 @@ export function TablaJugadores({
     ) ??
     partido.equipos[0];
   const equipoId = equipoFijoId ?? equipoSeleccionado?.id ?? EQUIPO_PROPIO_ID;
+  const colorEquipo = coloresEquipos[equipoId] ?? '#64748b';
+  const equipoRival = partido.equipos.find(
+    (equipo) => equipo.id === EQUIPO_RIVAL_ID,
+  );
+  const nombreRival = equipoRival?.nombre ?? partido.equipos[1].nombre;
+  const colorRival = coloresEquipos[EQUIPO_RIVAL_ID] ?? '#dc2626';
   const esVistaFija = equipoFijoId !== undefined;
   const esRivalSoloMiEquipo =
     esVistaFija && equipoId === EQUIPO_RIVAL_ID && modoSoloMiEquipo;
@@ -95,6 +102,11 @@ export function TablaJugadores({
     const manejarTab = (evento: KeyboardEvent) => {
       if (
         evento.key !== 'Tab' ||
+        (evento.target instanceof HTMLElement &&
+          (evento.target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(
+              evento.target.tagName,
+            ))) ||
         esVistaFija ||
         window.innerWidth >= 1100 ||
         modoSoloMiEquipo ||
@@ -129,10 +141,11 @@ export function TablaJugadores({
 
   const botonesRapidosRival = (
     <div className="grupo-rapido grupo-rapido-rival">
-      <span className="grupo-label">Rival:</span>
+      <span className="grupo-label">{nombreRival}:</span>
       <button
         type="button"
         className="btn-rapido btn-rival"
+        style={{ backgroundColor: colorRival, borderColor: colorRival }}
         onClick={() =>
           registrarEventoInmediato(
             {
@@ -148,11 +161,12 @@ export function TablaJugadores({
           )
         }
       >
-        Rival +2
+        {nombreRival} +2
       </button>
       <button
         type="button"
         className="btn-rapido btn-rival"
+        style={{ backgroundColor: colorRival, borderColor: colorRival }}
         onClick={() =>
           registrarEventoInmediato(
             {
@@ -168,11 +182,12 @@ export function TablaJugadores({
           )
         }
       >
-        Rival +3
+        {nombreRival} +3
       </button>
       <button
         type="button"
         className="btn-rapido btn-rival"
+        style={{ backgroundColor: colorRival, borderColor: colorRival }}
         onClick={() =>
           registrarEventoInmediato(
             {
@@ -184,11 +199,12 @@ export function TablaJugadores({
           )
         }
       >
-        Rival +1 TL
+        {nombreRival} +1 TL
       </button>
       <button
         type="button"
         className="btn-rapido btn-rival"
+        style={{ backgroundColor: colorRival, borderColor: colorRival }}
         onClick={() =>
           registrarEventoInmediato(
             {
@@ -200,11 +216,12 @@ export function TablaJugadores({
           )
         }
       >
-        Rival Falta
+        {nombreRival} Falta
       </button>
       <button
         type="button"
         className="btn-rapido btn-rival"
+        style={{ backgroundColor: colorRival, borderColor: colorRival }}
         onClick={() =>
           registrarEventoInmediato(
             { tipo: 'tiempoMuerto', equipoId: EQUIPO_RIVAL_ID },
@@ -212,13 +229,14 @@ export function TablaJugadores({
           )
         }
       >
-        Rival TM
+        {nombreRival} TM
       </button>
     </div>
   );
 
   return (
     <section
+      style={{ borderTopColor: esVistaFija ? colorEquipo : undefined }}
       className={`panel-pista ${
         esVistaFija
           ? `panel-equipo-fijo ${
@@ -228,7 +246,7 @@ export function TablaJugadores({
       } ${esRivalSoloMiEquipo ? 'panel-rival-solo' : ''}`}
     >
       {esVistaFija && (
-        <h2 className="encabezado-equipo">
+        <h2 className="encabezado-equipo" style={{ color: colorEquipo }}>
           {equipoSeleccionado?.nombre ?? 'Equipo'}
         </h2>
       )}
@@ -239,8 +257,10 @@ export function TablaJugadores({
             role="tablist"
             aria-label="Equipo visible"
           >
-            {partido.equipos.map((equipo, indice) => {
+            {partido.equipos.map((equipo) => {
               if (modoSoloMiEquipo && equipo.id !== EQUIPO_PROPIO_ID) return null;
+              const color = coloresEquipos[equipo.id] ?? '#64748b';
+              const activo = equipo.id === equipoId;
               return (
                 <button
                   key={equipo.id}
@@ -248,11 +268,16 @@ export function TablaJugadores({
                   role="tab"
                   aria-selected={equipo.id === equipoId}
                   className={`pestana-equipo ${
-                    equipo.id === equipoId ? 'activa' : ''
+                    activo ? 'activa' : ''
                   }`}
+                  style={{
+                    color: activo ? '#fff' : color,
+                    borderColor: color,
+                    backgroundColor: activo ? color : undefined,
+                  }}
                   onClick={() => seleccionarEquipo(equipo.id)}
                 >
-                  {indice === 0 ? 'Local' : 'Rival'}
+                  {equipo.nombre}
                 </button>
               );
             })}
@@ -312,7 +337,12 @@ export function TablaJugadores({
 
       {esRivalSoloMiEquipo && (
         <div className="atajos-rival-dos-columnas">
-          <div className="atajos-rival-cabecera">Acciones rápidas del rival</div>
+          <div
+            className="atajos-rival-cabecera"
+            style={{ color: colorRival }}
+          >
+            Acciones rápidas de {nombreRival}
+          </div>
           <div className="atajos-rival-botones">
             {botonesRapidosRival}
           </div>
