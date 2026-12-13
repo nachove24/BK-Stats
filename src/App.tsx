@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from './datosPrueba.ts';
 import { BarraReloj } from './componentes/BarraReloj.tsx';
 import { CanchaZonas } from './componentes/CanchaZonas.tsx';
 import { ColaPendientes } from './componentes/ColaPendientes.tsx';
@@ -68,9 +69,21 @@ export function App() {
       <CanchaZonas />
       <ColaPendientes />
       <main className="zona-principal">
-        <TablaJugadores />
-        <HistorialEventos />
+        <div className="layout-ancho">
+          <TablaJugadores equipoFijoId={EQUIPO_PROPIO_ID} />
+          <TablaJugadores equipoFijoId={EQUIPO_RIVAL_ID} />
+        </div>
+        <div className="layout-pestanas">
+          <TablaJugadores />
+        </div>
+        <div className="historial-compacto">
+          <HistorialEventos />
+        </div>
       </main>
+      <details className="historial-ancho">
+        <summary>Historial</summary>
+        <HistorialEventos />
+      </details>
       <VentanitaSeguimiento />
     </div>
   );

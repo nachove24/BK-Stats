@@ -26,12 +26,24 @@ export function HistorialEventos() {
               key={ev.id}
               className={`historial-item ${ev.estado === 'pendiente' ? 'pendiente' : ''}`}
             >
+              <span
+                className={`hist-equipo ${
+                  ev.equipoId === partido.equipos[1]?.id
+                    ? 'equipo-rival'
+                    : ''
+                }`}
+              >
+                {partido.equipos.find((equipo) => equipo.id === ev.equipoId)
+                  ?.nombre ?? 'Sin equipo'}
+              </span>
               <span className="hist-tiempo">
                 {etiquetaPeriodo(ev.periodo, reloj.config.periodosRegulares)}{' '}
                 {formatearRelojMs(ev.relojMs)}
               </span>
               <span className="hist-jugador">
-                {nombreJugadorCorto(partido, ev.jugadorId, ev.equipoId)}
+                {ev.jugadorId
+                  ? nombreJugadorCorto(partido, ev.jugadorId)
+                  : '—'}
               </span>
               <span className="hist-accion">
                 {describirEventoHistorial(ev, partido)}

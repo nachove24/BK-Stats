@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
+import { EQUIPO_PROPIO_ID } from '../datosPrueba.ts';
 import {
   CONFIG_EVENTOS,
   obtenerPreguntasAplicables,
@@ -7,15 +7,19 @@ import {
   type PreguntaSeguimiento,
 } from '../dominio/configEventos.ts';
 import type { ActualizacionEvento } from '../dominio/eventos.ts';
-import { quintetoEnPista } from '../dominio/pista.ts';
-import { obtenerRestanteMs } from '../dominio/reloj.ts';
-import type { Evento, TipoRebote } from '../dominio/tipos.ts';
+import type { Evento } from '../dominio/tipos.ts';
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
 import {
   ETIQUETAS_OPCIONES,
   formatearRelojMs,
   nombreJugadorCorto,
 } from '../util/formato.ts';
+import {
+  crearReboteDeEquipo,
+  crearReboteIndividual,
+  obtenerEquiposDePregunta,
+  obtenerJugadoresEnPista,
+} from '../util/seguimiento.ts';
 
 function estaPreguntaRespondida(
   pregunta: PreguntaSeguimiento,
@@ -65,27 +69,20 @@ function quedanMasPreguntas(
 export function VentanitaSeguimiento() {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
-  const reloj = useTiendaPartido((s) => s.reloj);
   const eventoActivoId = useTiendaPartido((s) => s.eventoActivoId);
   const actualizarEventoActivo = useTiendaPartido(
     (s) => s.actualizarEventoActivo,
   );
   const cerrarEventoActivo = useTiendaPartido((s) => s.cerrarEventoActivo);
+  const modoSoloMiEquipo = useTiendaPartido((s) => s.modoSoloMiEquipo);
 
   const [saltadas, setSaltadas] = useState<string[]>([]);
-  const [tipoReboteElegido, setTipoReboteElegido] =
-    useState<TipoRebote>('ofensivo');
 
   const evento = eventos.find((e) => e.id === eventoActivoId);
 
   useEffect(() => {
     setSaltadas([]);
-    if (evento) {
-      setTipoReboteElegido(
-        evento.equipoId === EQUIPO_PROPIO_ID ? 'ofensivo' : 'defensivo',
-      );
-    }
-  }, [eventoActivoId, evento?.id]);
+  }, [eventoActivoId]);
 
   if (!evento) return null;
 
@@ -105,16 +102,22 @@ export function VentanitaSeguimiento() {
     return null;
   }
 
-  const { quinteto } = quintetoEnPista(
-    partido,
-    eventos,
-    reloj.periodo,
-    obtenerRestanteMs(reloj, Date.now()),
-    EQUIPO_PROPIO_ID,
+  const equiposDePregunta = (pregunta: PreguntaSeguimiento) =>
+    obtenerEquiposDePregunta(
+      partido,
+      evento.equipoId,
+      pregunta.alcanceEquipo ?? 'mismo',
+      modoSoloMiEquipo,
+      EQUIPO_PROPIO_ID,
+    );
+  const jugadoresDePregunta = (pregunta: PreguntaSeguimiento) =>
+    equiposDePregunta(pregunta).flatMap((equipo) =>
+      obtenerJugadoresEnPista(partido, eventos, evento, equipo),
+    );
+  const equipoContrario = partido.equipos.find(
+    (equipo) => equipo.id !== evento.equipoId,
   );
-  const jugadoresEnPista = quinteto
-    .map((id) => partido.jugadores.find((j) => j.id === id))
-    .filter((j): j is NonNullable<typeof j> => Boolean(j));
+  const equipoDelEventoId = evento.equipoId;
 
   const responder = (cambios: ActualizacionEvento) => {
     const mantenerAbierto = quedanMasPreguntas(
@@ -193,165 +196,211 @@ export function VentanitaSeguimiento() {
         );
 
       case 'asistencia':
-        return (
-          <div className="opciones-grid">
-            {jugadoresEnPista
-              .filter((j) => j.id !== evento.jugadorId)
-              .map((j) => (
+        {
+          const opciones = jugadoresDePregunta(pregunta).filter(
+            ({ jugador }) => jugador.id !== evento.jugadorId,
+          );
+          return (
+            <div className="opciones-equipo">
+              <span className="etiqueta-equipo-opciones">
+                {opciones[0]?.equipo.nombre ?? 'Compañeros en pista'}
+              </span>
+              <div className="opciones-grid">
+                {opciones.map(({ jugador }) => (
+                  <button
+                    key={jugador.id}
+                    type="button"
+                    className="btn-opcion"
+                    onClick={() =>
+                      responder({ datos: { asistenciaJugadorId: jugador.id } })
+                    }
+                  >
+                    #{jugador.numero} {jugador.nombre.split(' ')[0]}
+                  </button>
+                ))}
                 <button
-                  key={j.id}
                   type="button"
-                  className="btn-opcion"
-                  onClick={() =>
-                    responder({ datos: { asistenciaJugadorId: j.id } })
-                  }
+                  className="btn-opcion btn-neutro"
+                  onClick={() => responder({ datos: { sinAsistencia: true } })}
                 >
-                  #{j.numero} {j.nombre.split(' ')[0]}
+                  Sin asistencia
                 </button>
-              ))}
-            <button
-              type="button"
-              className="btn-opcion btn-neutro"
-              onClick={() => responder({ datos: { sinAsistencia: true } })}
-            >
-              Sin asistencia
-            </button>
-          </div>
-        );
+              </div>
+            </div>
+          );
+        }
 
       case 'rebote':
+        if (!equipoDelEventoId) return null;
         return (
           <div className="bloque-rebote">
-            <div className="toggle-rebote">
-              <button
-                type="button"
-                className={`btn-toggle ${tipoReboteElegido === 'ofensivo' ? 'activo' : ''}`}
-                onClick={() => setTipoReboteElegido('ofensivo')}
-              >
-                Ofensivo
-              </button>
-              <button
-                type="button"
-                className={`btn-toggle ${tipoReboteElegido === 'defensivo' ? 'activo' : ''}`}
-                onClick={() => setTipoReboteElegido('defensivo')}
-              >
-                Defensivo
-              </button>
-            </div>
-            <div className="opciones-grid">
-              {jugadoresEnPista.map((j) => (
-                <button
-                  key={j.id}
-                  type="button"
-                  className="btn-opcion"
-                  onClick={() =>
-                    responder({
-                      datos: {
-                        rebote: {
-                          tipo: tipoReboteElegido,
-                          equipoId: EQUIPO_PROPIO_ID,
-                          jugadorId: j.id,
-                        },
-                      },
-                    })
-                  }
-                >
-                  #{j.numero} {j.nombre.split(' ')[0]}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="btn-opcion btn-neutro"
-                onClick={() =>
-                  responder({
-                    datos: {
-                      rebote: {
-                        tipo: tipoReboteElegido,
-                        equipoId: EQUIPO_PROPIO_ID,
-                        reboteDeEquipo: true,
-                      },
-                    },
-                  })
-                }
-              >
-                Rebote de equipo
-              </button>
-              <button
-                type="button"
-                className="btn-opcion btn-rival-op"
-                onClick={() =>
-                  responder({
-                    datos: {
-                      rebote: {
-                        tipo:
-                          evento.equipoId === EQUIPO_PROPIO_ID
-                            ? 'defensivo'
-                            : 'ofensivo',
-                        equipoId: EQUIPO_RIVAL_ID,
-                        reboteDeEquipo: true,
-                      },
-                    },
-                  })
-                }
-              >
-                Rebote del rival
-              </button>
+            <div className="columnas-equipos-rebote">
+              {partido.equipos.map((equipo) => {
+                const jugadores =
+                  modoSoloMiEquipo && equipo.id !== EQUIPO_PROPIO_ID
+                    ? []
+                    : obtenerJugadoresEnPista(
+                        partido,
+                        eventos,
+                        evento,
+                        equipo,
+                      );
+                const tipoEquipo =
+                  equipo.id === evento.equipoId ? 'ofensivo' : 'defensivo';
+
+                return (
+                  <div key={equipo.id} className="columna-equipo-rebote">
+                    <h3 className="etiqueta-equipo-opciones">{equipo.nombre}</h3>
+                    <div className="opciones-grid">
+                      {jugadores.map(({ jugador }) => {
+                        const rebote = crearReboteIndividual(
+                          equipoDelEventoId,
+                          jugador,
+                        );
+                        return (
+                          <button
+                            key={jugador.id}
+                            type="button"
+                            className="btn-opcion"
+                            onClick={() => responder({ datos: { rebote } })}
+                          >
+                            #{jugador.numero} {jugador.nombre.split(' ')[0]}{' '}
+                            <small>
+                              {rebote.tipo === 'ofensivo'
+                                ? 'Ofensivo'
+                                : 'Defensivo'}
+                            </small>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className={`btn-opcion ${
+                          equipo.id === EQUIPO_PROPIO_ID
+                            ? 'btn-neutro'
+                            : 'btn-rival-op'
+                        }`}
+                        onClick={() =>
+                          responder({
+                            datos: {
+                              rebote: crearReboteDeEquipo(
+                                equipoDelEventoId,
+                                equipo.id,
+                              ),
+                            },
+                          })
+                        }
+                      >
+                        Rebote de equipo ·{' '}
+                        {tipoEquipo === 'ofensivo' ? 'Ofensivo' : 'Defensivo'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         );
 
       case 'jugador': {
-        if (pregunta.campo === 'datos.roboJugadorId') {
+        const opciones = jugadoresDePregunta(pregunta);
+        const responderJugador = (jugadorId: string) => {
+          if (pregunta.campo === 'jugadorId') {
+            responder({ jugadorId });
+            return;
+          }
+          const clave = pregunta.campo.slice('datos.'.length);
+          responder({ datos: { [clave]: jugadorId } });
+        };
+
+        if (
+          pregunta.campo === 'datos.roboJugadorId' &&
+          modoSoloMiEquipo &&
+          equipoContrario
+        ) {
           return (
             <div className="opciones-grid">
               <button
                 type="button"
                 className="btn-opcion grande btn-rival-op"
                 onClick={() =>
-                  responder({ datos: { roboEquipoId: EQUIPO_RIVAL_ID } })
+                  responder({
+                    datos: { roboEquipoId: equipoContrario.id },
+                  })
                 }
               >
-                Robo del Rival
+                Robo de {equipoContrario.nombre}
               </button>
             </div>
           );
         }
 
-        if (pregunta.campo === 'datos.taponJugadorId') {
+        if (
+          pregunta.campo === 'datos.taponJugadorId' &&
+          modoSoloMiEquipo &&
+          equipoContrario
+        ) {
           return (
             <div className="opciones-grid">
               <button
                 type="button"
                 className="btn-opcion grande btn-rival-op"
                 onClick={() =>
-                  responder({ datos: { taponEquipoId: EQUIPO_RIVAL_ID } })
+                  responder({
+                    datos: { taponEquipoId: equipoContrario.id },
+                  })
                 }
               >
-                Tapón del Rival
+                Tapón de {equipoContrario.nombre}
               </button>
             </div>
           );
         }
 
+        if (
+          opciones.length === 0 &&
+          (pregunta.campo === 'datos.roboJugadorId' ||
+            pregunta.campo === 'datos.taponJugadorId')
+        ) {
+          return (
+            <p className="opciones-sin-jugadores">
+              No hay jugadores disponibles para este equipo.
+            </p>
+          );
+        }
+
+        const equipos = equiposDePregunta(pregunta);
         return (
-          <div className="opciones-grid">
-            {jugadoresEnPista.map((j) => (
-              <button
-                key={j.id}
-                type="button"
-                className="btn-opcion"
-                onClick={() => {
-                  if (pregunta.campo === 'jugadorId') {
-                    responder({ jugadorId: j.id });
-                    return;
-                  }
-                  const clave = pregunta.campo.slice('datos.'.length);
-                  responder({ datos: { [clave]: j.id } });
-                }}
-              >
-                #{j.numero} {j.nombre.split(' ')[0]}
-              </button>
-            ))}
+          <div className="opciones-por-equipo">
+            {equipos.map((equipo) => {
+              const opcionesEquipo = opciones.filter(
+                (opcion) => opcion.equipo.id === equipo.id,
+              );
+              return (
+                <div key={equipo.id} className="opciones-equipo">
+                  <h3 className="etiqueta-equipo-opciones">
+                    {equipo.nombre}
+                  </h3>
+                  <div className="opciones-grid">
+                    {opcionesEquipo.map(({ jugador }) => (
+                      <button
+                        key={jugador.id}
+                        type="button"
+                        className="btn-opcion"
+                        onClick={() => responderJugador(jugador.id)}
+                      >
+                        #{jugador.numero} {jugador.nombre.split(' ')[0]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+            {opciones.length === 0 && (
+              <p className="opciones-sin-jugadores">
+                No hay jugadores individuales disponibles en este modo.
+              </p>
+            )}
           </div>
         );
       }
@@ -408,6 +457,16 @@ export function VentanitaSeguimiento() {
             <span className="ventanita-contexto">
               {formatearRelojMs(evento.relojMs)} ·{' '}
               {nombreJugadorCorto(partido, evento.jugadorId, evento.equipoId)}
+            </span>
+            <span
+              className={`chip-equipo ${
+                evento.equipoId === partido.equipos[1]?.id
+                  ? 'equipo-rival'
+                  : ''
+              }`}
+            >
+              {partido.equipos.find((equipo) => equipo.id === evento.equipoId)
+                ?.nombre ?? 'Sin equipo'}
             </span>
           </div>
           <button

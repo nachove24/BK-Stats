@@ -1,10 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
+import { quintetoEnPista } from '../dominio/pista.ts';
 import { obtenerRestanteMs } from '../dominio/reloj.ts';
 import { crearTiendaPartido } from './tiendaPartido.ts';
 
+function obtenerQuintetoActual(
+  tienda: ReturnType<typeof crearTiendaPartido>,
+  equipoId = EQUIPO_PROPIO_ID,
+): string[] {
+  const estado = tienda.getState();
+  return quintetoEnPista(
+    estado.partido,
+    estado.eventos,
+    estado.reloj.periodo,
+    obtenerRestanteMs(estado.reloj, 0),
+    equipoId,
+  ).quinteto;
+}
+
 describe('tiendaPartido (Zustand store)', () => {
+  it('el partido de ejemplo tiene siete jugadores rivales y un quinteto inicial', () => {
+    const tienda = crearTiendaPartido();
+    const estado = tienda.getState();
+
+    expect(
+      estado.partido.jugadores.filter(
+        (jugador) => jugador.equipoId === EQUIPO_RIVAL_ID,
+      ),
+    ).toHaveLength(7);
+    expect(estado.partido.quintetosIniciales?.[EQUIPO_RIVAL_ID]).toHaveLength(
+      5,
+    );
+  });
+
   it('crea evento inmediato con relojMs del instante del toque', () => {
     const tienda = crearTiendaPartido();
     const t0 = 100_000;
@@ -86,6 +115,216 @@ describe('tiendaPartido (Zustand store)', () => {
 
     expect(evento.zona).toBeUndefined();
     expect(tienda.getState().zonaActiva).toBeNull();
+  });
+
+  it('una sustitución cambia el quinteto en pista y el banco', () => {
+    const tienda = crearTiendaPartido();
+    const quintetoInicial = obtenerQuintetoActual(tienda);
+
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_PROPIO_ID, 'p4', 'p12', 10_000);
+
+    const quinteto = obtenerQuintetoActual(tienda);
+    const banco = tienda
+      .getState()
+      .partido.jugadores.filter(
+        (jugador) =>
+          jugador.equipoId === EQUIPO_PROPIO_ID && !quinteto.includes(jugador.id),
+      )
+      .map((jugador) => jugador.id);
+
+    expect(quinteto).toHaveLength(5);
+    expect(quinteto).not.toContain('p4');
+    expect(quinteto).toContain('p12');
+    expect(banco).toContain('p4');
+    expect(banco).not.toContain('p12');
+    expect(quinteto).not.toEqual(quintetoInicial);
+  });
+
+  it('mantiene cinco jugadores en pista durante una secuencia válida de cambios', () => {
+    const tienda = crearTiendaPartido();
+    const cambios: [string, string][] = [
+      ['p4', 'p12'],
+      ['p5', 'p15'],
+      ['p7', 'p4'],
+      ['p9', 'p5'],
+      ['p11', 'p7'],
+    ];
+
+    cambios.forEach(([sale, entra], indice) => {
+      tienda
+        .getState()
+        .registrarSustitucion(EQUIPO_PROPIO_ID, sale, entra, 20_000 + indice);
+      const quinteto = obtenerQuintetoActual(tienda);
+
+      expect(quinteto).toHaveLength(5);
+      expect(new Set(quinteto).size).toBe(5);
+    });
+  });
+
+  it('una sustitución inválida conserva el quinteto y reporta el error del dominio', () => {
+    const tienda = crearTiendaPartido();
+
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_PROPIO_ID, 'p12', 'p5', 10_000);
+
+    const resultado = quintetoEnPista(
+      tienda.getState().partido,
+      tienda.getState().eventos,
+      1,
+      600_000,
+      EQUIPO_PROPIO_ID,
+    );
+    expect(resultado.quinteto).toHaveLength(5);
+    expect(resultado.quinteto).toContain('p5');
+    expect(resultado.quinteto).not.toContain('p12');
+    expect(resultado.errores.map((error) => error.codigo)).toContain(
+      'SUSTITUCION_NO_EN_PISTA',
+    );
+  });
+
+  it('deshacer una sustitución restaura el quinteto anterior', () => {
+    const tienda = crearTiendaPartido();
+    const quintetoInicial = obtenerQuintetoActual(tienda);
+
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_PROPIO_ID, 'p4', 'p12', 10_000);
+    tienda.getState().deshacer();
+
+    expect(obtenerQuintetoActual(tienda)).toEqual(quintetoInicial);
+  });
+
+  it('ordena cambios con el mismo relojMs por orden de creación', () => {
+    const tienda = crearTiendaPartido();
+    const ahora = 10_000;
+
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_PROPIO_ID, 'p4', 'p12', ahora);
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_PROPIO_ID, 'p12', 'p4', ahora);
+
+    const sustituciones = tienda.getState().eventos.filter(
+      (evento) => evento.tipo === 'sustitucion',
+    );
+    expect(sustituciones[0]?.ordenCreacion).toBeLessThan(
+      sustituciones[1]?.ordenCreacion ?? 0,
+    );
+    expect(obtenerQuintetoActual(tienda).sort()).toEqual([
+      'p4',
+      'p5',
+      'p7',
+      'p9',
+      'p11',
+    ].sort());
+  });
+
+  it('una sustitución no consume la zona activa', () => {
+    const tienda = crearTiendaPartido();
+    const ahora = 9_000;
+
+    tienda.getState().iniciarReloj(ahora);
+    tienda.getState().armarZona('izq-pintura', ahora);
+    tienda
+      .getState()
+      .registrarSustitucion(
+        EQUIPO_PROPIO_ID,
+        'p4',
+        'p12',
+        ahora + 1_000,
+      );
+
+    expect(tienda.getState().zonaActiva).toEqual({
+      id: 'izq-pintura',
+      marcaTiempo: ahora,
+    });
+    expect(tienda.getState().reloj.corriendo).toBe(true);
+  });
+
+  it('una acción seleccionada para Rival guarda el equipoId rival', () => {
+    const tienda = crearTiendaPartido();
+    tienda.getState().seleccionarEquipo(EQUIPO_RIVAL_ID);
+
+    const evento = tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: tienda.getState().equipoSeleccionadoId,
+        jugadorId: 'r4',
+        datos: { resultado: 'convertido', sinAsistencia: true },
+      },
+      10_000,
+    );
+
+    expect(evento.equipoId).toBe(EQUIPO_RIVAL_ID);
+    expect(evento.jugadorId).toBe('r4');
+  });
+
+  it('las sustituciones del rival no modifican el quinteto local', () => {
+    const tienda = crearTiendaPartido();
+    const quintetoLocal = obtenerQuintetoActual(tienda);
+
+    tienda
+      .getState()
+      .registrarSustitucion(EQUIPO_RIVAL_ID, 'r4', 'r14', 10_000);
+
+    expect(obtenerQuintetoActual(tienda, EQUIPO_RIVAL_ID)).toHaveLength(5);
+    expect(obtenerQuintetoActual(tienda, EQUIPO_RIVAL_ID)).toContain('r14');
+    expect(obtenerQuintetoActual(tienda, EQUIPO_RIVAL_ID)).not.toContain('r4');
+    expect(obtenerQuintetoActual(tienda)).toEqual(quintetoLocal);
+  });
+
+  it('el marcador suma los puntos de los dos equipos desde eventos de jugadores', () => {
+    const tienda = crearTiendaPartido();
+
+    tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro2',
+        equipoId: EQUIPO_PROPIO_ID,
+        jugadorId: 'p4',
+        datos: { resultado: 'convertido', sinAsistencia: true },
+      },
+      10_000,
+    );
+    tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'tiro3',
+        equipoId: EQUIPO_RIVAL_ID,
+        jugadorId: 'r4',
+        datos: { resultado: 'convertido', sinAsistencia: true },
+      },
+      11_000,
+    );
+
+    const marcador = calcularEstadisticas(
+      tienda.getState().partido,
+      tienda.getState().eventos,
+    ).marcador;
+    expect(marcador[EQUIPO_PROPIO_ID]).toBe(2);
+    expect(marcador[EQUIPO_RIVAL_ID]).toBe(3);
+  });
+
+  it('cambiar el modo de equipos no modifica los eventos existentes', () => {
+    const tienda = crearTiendaPartido();
+    tienda.getState().registrarEventoInmediato(
+      {
+        tipo: 'robo',
+        equipoId: EQUIPO_RIVAL_ID,
+        jugadorId: 'r6',
+      },
+      10_000,
+    );
+    const eventosAntes = tienda.getState().eventos;
+
+    tienda.getState().cambiarModoSoloMiEquipo(true);
+    tienda.getState().seleccionarEquipo(EQUIPO_RIVAL_ID);
+    tienda.getState().cambiarModoSoloMiEquipo(false);
+
+    expect(tienda.getState().eventos).toBe(eventosAntes);
+    expect(tienda.getState().equipoSeleccionadoId).toBe(EQUIPO_PROPIO_ID);
   });
 
   it('flujo tiro convertido + asistencia actualiza marcador, estadísticas y cierra la ventanita', () => {

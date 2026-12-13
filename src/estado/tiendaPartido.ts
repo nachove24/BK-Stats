@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { PARTIDO_PRUEBA } from '../datosPrueba.ts';
+import { EQUIPO_PROPIO_ID, PARTIDO_PRUEBA } from '../datosPrueba.ts';
 import {
   agregarEvento,
   completarEvento,
@@ -45,6 +45,8 @@ export interface EstadoTiendaPartido {
   reloj: Reloj;
   eventoActivoId: string | null;
   zonaActiva: ZonaActiva | null;
+  equipoSeleccionadoId: string;
+  modoSoloMiEquipo: boolean;
 
   alternarReloj: (ahora: number) => void;
   iniciarReloj: (ahora: number) => void;
@@ -53,6 +55,14 @@ export interface EstadoTiendaPartido {
   siguientePeriodo: () => void;
   armarZona: (id: string, ahora: number) => void;
   desarmarZona: () => void;
+  registrarSustitucion: (
+    equipoId: string,
+    sale: string,
+    entra: string,
+    ahora: number,
+  ) => EventoBase<'sustitucion'>;
+  seleccionarEquipo: (equipoId: string) => void;
+  cambiarModoSoloMiEquipo: (soloMiEquipo: boolean) => void;
 
   registrarEventoInmediato: <T extends TipoEvento>(
     entrada: EntradaRegistroInmediato<T>,
@@ -76,6 +86,8 @@ export function crearTiendaPartido(
     partido: partidoInicial,
     eventos: [],
     zonaActiva: null,
+    equipoSeleccionadoId: EQUIPO_PROPIO_ID,
+    modoSoloMiEquipo: false,
     reloj: crearReloj({
       periodosRegulares: partidoInicial.periodos,
       ...configReloj,
@@ -114,6 +126,35 @@ export function crearTiendaPartido(
       })),
 
     desarmarZona: () => set({ zonaActiva: null }),
+
+    registrarSustitucion: (equipoId, sale, entra, ahora) =>
+      get().registrarEventoInmediato(
+        {
+          tipo: 'sustitucion',
+          equipoId,
+          datos: { sale, entra },
+        },
+        ahora,
+      ),
+
+    seleccionarEquipo: (equipoId) =>
+      set((estado) => {
+        if (
+          estado.modoSoloMiEquipo &&
+          equipoId !== EQUIPO_PROPIO_ID
+        ) {
+          return {};
+        }
+        return { equipoSeleccionadoId: equipoId };
+      }),
+
+    cambiarModoSoloMiEquipo: (soloMiEquipo) =>
+      set((estado) => ({
+        modoSoloMiEquipo: soloMiEquipo,
+        equipoSeleccionadoId: soloMiEquipo
+          ? EQUIPO_PROPIO_ID
+          : estado.equipoSeleccionadoId,
+      })),
 
     registrarEventoInmediato: (entrada, ahora) => {
       const { partido, reloj, eventos, zonaActiva } = get();

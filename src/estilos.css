@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+.hist-equipo {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -151,6 +156,16 @@ button:disabled {
   background-color: #d97706;
 }
 
+.btn-modo {
+  background-color: #0e7490;
+  border-color: #67e8f9;
+}
+
+.btn-modo.activo {
+  background-color: #475569;
+  border-color: #94a3b8;
+}
+
 .btn-secundario {
   background-color: #475569;
 }
@@ -280,6 +295,25 @@ button:disabled {
   box-shadow: 0 0 0 2px #d97706;
 }
 
+.chip-equipo,
+.hist-equipo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background-color: #dbeafe;
+  color: #1e40af;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.chip-equipo.equipo-rival,
+.hist-equipo.equipo-rival {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
 .chip-reloj {
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
@@ -297,6 +331,35 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.selector-equipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pestanas-equipo {
+  display: flex;
+  gap: 6px;
+}
+
+.pestana-equipo {
+  min-width: 120px;
+  min-height: 44px;
+  padding: 0 16px;
+  background-color: #e2e8f0;
+  color: #334155;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.pestana-equipo.activa {
+  background-color: #1d4ed8;
+  color: #ffffff;
+  box-shadow: inset 0 -3px 0 #93c5fd;
 }
 
 .barra-rapida-equipos {
@@ -341,6 +404,17 @@ button:disabled {
   border-color: #64748b;
 }
 
+.etiqueta-equipo-acciones {
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.grupo-rapido-rival {
+  padding-left: 8px;
+  border-left: 2px solid #cbd5e1;
+}
+
 /* Filas de los 5 jugadores en pista */
 .tabla-jugadores {
   display: flex;
@@ -366,6 +440,18 @@ button:disabled {
   min-width: 170px;
 }
 
+.jugador-cambio {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.jugador-cambio:hover .jugador-nombre,
+.jugador-cambio:focus-visible .jugador-nombre {
+  color: #1d4ed8;
+}
+
 .jugador-numero {
   display: inline-flex;
   align-items: center;
@@ -383,6 +469,86 @@ button:disabled {
   font-weight: 700;
   font-size: 1rem;
   color: #0f172a;
+}
+
+.contador-faltas {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.contador-faltas.alerta {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.contador-faltas.criticas {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  box-shadow: inset 0 0 0 1px #ef4444;
+}
+
+.banco-jugadores {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.banco-titulo {
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.banco-lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.banco-jugador {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background-color: #e2e8f0;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.aviso-consistencia {
+  padding: 6px 10px;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  background-color: #fffbeb;
+  color: #92400e;
+  font-size: 0.8rem;
+}
+
+.aviso-consistencia p {
+  margin: 0;
+}
+
+.ventanita-sustitucion {
+  max-width: 620px;
+}
+
+.banco-vacio {
+  margin: 0;
+  color: #64748b;
 }
 
 .jugador-acciones {
@@ -612,6 +778,53 @@ button:disabled {
   gap: 10px;
 }
 
+.columnas-equipos-rebote {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.columna-equipo-rebote,
+.opciones-equipo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.columna-equipo-rebote {
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.etiqueta-equipo-opciones {
+  margin: 0;
+  color: #334155;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.opciones-por-equipo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.opciones-sin-jugadores {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.columna-equipo-rebote .btn-opcion small {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
 .toggle-rebote {
   display: flex;
   gap: 8px;
@@ -642,4 +855,664 @@ button:disabled {
   background-color: #e2e8f0;
   color: #1e293b;
   font-weight: 700;
+}
+
+/* Layout en paralelo para notebook y tabletas grandes */
+.layout-ancho,
+.layout-pestanas,
+.historial-compacto {
+  min-width: 0;
+}
+
+.layout-ancho,
+.historial-ancho {
+  display: none;
+}
+
+.layout-pestanas,
+.historial-compacto {
+  display: block;
+}
+
+.encabezado-equipo {
+  display: none;
+}
+
+.atajos-rival-dos-columnas {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .app-contenedor {
+    height: 100vh;
+    min-height: 0;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .barra-reloj {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
+  .marcador-bloque,
+  .reloj-bloque {
+    gap: 7px;
+  }
+
+  .equipo-nombre {
+    font-size: 0.8rem;
+  }
+
+  .equipo-puntos {
+    min-width: 42px;
+    padding: 2px 8px;
+    font-size: 1.35rem;
+  }
+
+  .reloj-display {
+    min-width: 110px;
+    padding: 2px 8px;
+    font-size: 1.7rem;
+  }
+
+  .badge-periodo {
+    padding: 4px 8px;
+    font-size: 0.85rem;
+  }
+
+  .controles-reloj {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .btn-reloj {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+  }
+
+  .btn-play {
+    min-width: 68px;
+  }
+
+  .cancha-zonas {
+    gap: 2px;
+    padding: 4px 8px;
+  }
+
+  .cancha-zonas-cabecera {
+    min-height: 20px;
+  }
+
+  .cancha-zonas-svg {
+    height: 76px;
+    max-height: 76px;
+  }
+
+  .cola-pendientes {
+    min-height: 42px;
+    padding: 4px 8px;
+  }
+
+  .cola-lista {
+    gap: 5px;
+  }
+
+  .chip-pendiente {
+    min-height: 30px;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+  }
+
+  .zona-principal {
+    display: block;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .layout-ancho {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .layout-pestanas,
+  .historial-compacto {
+    display: none;
+  }
+
+  .panel-equipo-fijo {
+    min-width: 0;
+    height: 100%;
+    gap: 5px;
+    padding: 6px;
+    border: 1px solid #cbd5e1;
+    border-top-width: 4px;
+    border-radius: 10px;
+    background: #f8fafc;
+  }
+
+  .panel-equipo-fijo.equipo-local {
+    border-top-color: #2563eb;
+  }
+
+  .panel-equipo-fijo.equipo-rival {
+    border-top-color: #dc2626;
+  }
+
+  .encabezado-equipo {
+    display: block;
+    overflow: hidden;
+    margin: 0;
+    color: #0f172a;
+    font-size: 0.88rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .equipo-rival .encabezado-equipo {
+    color: #991b1b;
+  }
+
+  .selector-equipo {
+    gap: 4px;
+  }
+
+  .barra-rapida-equipos {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .grupo-rapido {
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .etiqueta-equipo-acciones,
+  .grupo-label {
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .btn-rapido {
+    min-height: 34px;
+    padding: 0 6px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .grupo-rapido-rival {
+    padding-left: 5px;
+  }
+
+  .tabla-jugadores {
+    gap: 4px;
+  }
+
+  .fila-jugador {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 6px;
+  }
+
+  .jugador-info {
+    flex: 0 1 36%;
+    width: 36%;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .jugador-numero {
+    flex: 0 0 32px;
+    min-width: 32px;
+    height: 34px;
+    font-size: 0.82rem;
+  }
+
+  .jugador-nombre {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0.82rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .contador-faltas {
+    padding: 2px 5px;
+    font-size: 0.66rem;
+  }
+
+  .jugador-acciones {
+    grid-template-columns: repeat(8, minmax(44px, 1fr));
+    gap: 3px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .btn-accion {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 2px;
+    font-size: 0.68rem;
+  }
+
+  .banco-jugadores {
+    min-height: 30px;
+    gap: 5px;
+    padding: 3px 6px;
+  }
+
+  .banco-titulo,
+  .banco-jugador {
+    font-size: 0.7rem;
+  }
+
+  .banco-lista {
+    gap: 4px;
+  }
+
+  .banco-jugador {
+    padding: 2px 5px;
+  }
+
+  .aviso-consistencia {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+
+  .panel-rival-solo .selector-equipo,
+  .panel-rival-solo .aviso-consistencia,
+  .panel-rival-solo .tabla-jugadores,
+  .panel-rival-solo .banco-jugadores,
+  .panel-rival-solo .ventanita-sustitucion {
+    display: none;
+  }
+
+  .atajos-rival-dos-columnas {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    min-height: 0;
+    padding: 12px;
+    border: 1px dashed #fca5a5;
+    border-radius: 8px;
+    background: #fff7f7;
+  }
+
+  .atajos-rival-cabecera {
+    color: #991b1b;
+    font-size: 0.9rem;
+    font-weight: 800;
+  }
+
+  .atajos-rival-botones .grupo-rapido-rival {
+    flex-wrap: wrap;
+    padding: 0;
+    border: 0;
+  }
+
+  .atajos-rival-botones .btn-rapido {
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
+
+  .historial-ancho {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 40;
+    display: block;
+  }
+
+  .historial-ancho > summary {
+    min-height: 42px;
+    padding: 10px 16px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #ffffff;
+    font-weight: 700;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .historial-ancho > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .historial-ancho[open] .historial-panel {
+    width: min(390px, calc(100vw - 24px));
+    max-height: 65vh;
+    margin-top: 8px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+  }
+
+  .historial-ancho[open] .historial-lista {
+    max-height: calc(65vh - 70px);
+  }
+}
+
+@media (max-width: 1099px) {
+  .zona-principal {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  .layout-ancho,
+  .historial-ancho {
+    display: none;
+  }
+
+  .layout-pestanas,
+  .historial-compacto {
+    display: block;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1099px) {
+  .app-contenedor {
+    padding: 6px 12px;
+    gap: 6px;
+  }
+
+  .barra-reloj {
+    gap: 8px;
+    padding: 7px 10px;
+  }
+
+  .btn-reloj {
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: 0.8rem;
+  }
+
+  .cancha-zonas {
+    gap: 3px;
+    padding: 5px 8px;
+  }
+
+  .cancha-zonas-svg {
+    height: 70px;
+    max-height: 70px;
+  }
+
+  .cola-pendientes {
+    min-height: 42px;
+    padding: 4px 8px;
+  }
+
+  .panel-pista {
+    gap: 4px;
+  }
+
+  .selector-equipo {
+    gap: 5px;
+  }
+
+  .pestana-equipo {
+    min-width: 90px;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.88rem;
+  }
+
+  .barra-rapida-equipos {
+    gap: 5px;
+    padding: 4px 6px;
+  }
+
+  .grupo-rapido {
+    gap: 4px;
+  }
+
+  .etiqueta-equipo-acciones,
+  .grupo-label {
+    font-size: 0.74rem;
+  }
+
+  .btn-rapido {
+    min-height: 34px;
+    padding: 0 7px;
+    font-size: 0.74rem;
+  }
+
+  .tabla-jugadores {
+    gap: 4px;
+  }
+
+  .fila-jugador {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .jugador-info {
+    flex: 0 1 32%;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .jugador-numero {
+    min-width: 34px;
+    height: 36px;
+  }
+
+  .jugador-nombre {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .jugador-acciones {
+    grid-template-columns: repeat(8, minmax(44px, 1fr));
+    gap: 4px;
+  }
+
+  .btn-accion {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 3px;
+    font-size: 0.72rem;
+  }
+
+  .banco-jugadores {
+    min-height: 30px;
+    padding: 3px 6px;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1099px) {
+  .jugador-acciones {
+    grid-template-columns: repeat(8, minmax(44px, 1fr));
+    gap: 4px;
+  }
+
+  .btn-accion {
+    min-width: 44px;
+    min-height: 48px;
+    padding: 0 3px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .app-contenedor {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .barra-reloj {
+    justify-content: center;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .marcador-bloque {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+
+  .equipo-marcador {
+    gap: 5px;
+  }
+
+  .equipo-nombre {
+    max-width: 95px;
+    overflow: hidden;
+    font-size: 0.72rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .equipo-puntos {
+    min-width: 42px;
+    padding: 2px 7px;
+    font-size: 1.25rem;
+  }
+
+  .reloj-bloque {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .reloj-display {
+    min-width: 110px;
+    font-size: 1.8rem;
+  }
+
+  .controles-reloj {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .btn-reloj {
+    min-height: 40px;
+    padding: 0 4px;
+    font-size: 0.76rem;
+  }
+
+  .btn-modo {
+    grid-column: span 2;
+  }
+
+  .cancha-zonas {
+    gap: 3px;
+    padding: 5px;
+  }
+
+  .cancha-zonas-cabecera {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cancha-zonas-svg {
+    height: 82px;
+    max-height: 82px;
+  }
+
+  .cola-pendientes {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px;
+  }
+
+  .zona-principal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .historial-panel {
+    max-height: 340px;
+  }
+
+  .selector-equipo {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .pestanas-equipo {
+    width: 100%;
+  }
+
+  .pestana-equipo {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .barra-rapida-equipos,
+  .barra-rapida-equipos .grupo-rapido {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .grupo-rapido-rival {
+    padding: 6px 0 0;
+    border-top: 2px solid #cbd5e1;
+    border-left: 0;
+  }
+
+  .fila-jugador {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .jugador-info {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .jugador-nombre {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .jugador-acciones {
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+    gap: 5px;
+    width: 100%;
+  }
+
+  .btn-accion {
+    min-height: 44px;
+    padding: 0 3px;
+    font-size: 0.78rem;
+  }
+
+  .banco-jugadores {
+    align-items: flex-start;
+  }
+
+  .opciones-grid {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .columnas-equipos-rebote {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .zona-principal {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

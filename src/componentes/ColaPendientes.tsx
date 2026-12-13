@@ -2,6 +2,7 @@ import { useTiendaPartido } from '../estado/tiendaPartido.ts';
 import { describirPendiente, formatearRelojMs } from '../util/formato.ts';
 
 export function ColaPendientes() {
+  const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
   const eventoActivoId = useTiendaPartido((s) => s.eventoActivoId);
   const abrirEvento = useTiendaPartido((s) => s.abrirEvento);
@@ -25,6 +26,16 @@ export function ColaPendientes() {
               onClick={() => abrirEvento(ev.id)}
             >
               <span className="chip-reloj">{formatearRelojMs(ev.relojMs)}</span>
+              <span
+                className={`chip-equipo ${
+                  ev.equipoId === partido.equipos[1]?.id
+                    ? 'equipo-rival'
+                    : ''
+                }`}
+              >
+                {partido.equipos.find((equipo) => equipo.id === ev.equipoId)
+                  ?.nombre ?? 'Sin equipo'}
+              </span>
               <span>{describirPendiente(ev)}</span>
             </button>
           ))

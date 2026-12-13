@@ -14,6 +14,10 @@ export function BarraReloj() {
   const ajustarReloj = useTiendaPartido((s) => s.ajustarReloj);
   const siguientePeriodo = useTiendaPartido((s) => s.siguientePeriodo);
   const deshacer = useTiendaPartido((s) => s.deshacer);
+  const modoSoloMiEquipo = useTiendaPartido((s) => s.modoSoloMiEquipo);
+  const cambiarModoSoloMiEquipo = useTiendaPartido(
+    (s) => s.cambiarModoSoloMiEquipo,
+  );
 
   const [ahora, setAhora] = useState(() => Date.now());
 
@@ -65,6 +69,14 @@ export function BarraReloj() {
       </div>
 
       <div className="controles-reloj">
+        <button
+          type="button"
+          className={`btn-reloj btn-modo ${modoSoloMiEquipo ? 'activo' : ''}`}
+          aria-pressed={modoSoloMiEquipo}
+          onClick={() => cambiarModoSoloMiEquipo(!modoSoloMiEquipo)}
+        >
+          {modoSoloMiEquipo ? 'Solo mi equipo' : 'Ambos equipos'}
+        </button>
         <button
           type="button"
           className="btn-reloj"

@@ -119,6 +119,11 @@ export function describirEventoHistorial(
         : '';
       return `${base}${tipo}`;
     }
+    case 'sustitucion':
+      return `Cambio: sale ${nombreJugadorCorto(
+        partido,
+        evento.datos.sale,
+      )} / entra ${nombreJugadorCorto(partido, evento.datos.entra)}`;
     default: {
       void partido;
       return base;

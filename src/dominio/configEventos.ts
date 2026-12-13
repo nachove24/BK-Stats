@@ -20,6 +20,7 @@ export interface PreguntaSeguimiento {
   etiqueta: string;
   tipoCampo: TipoCampoPregunta;
   obligatorio: boolean;
+  alcanceEquipo?: 'mismo' | 'contrario' | 'ambos';
   opciones?: readonly string[];
   /** Determina si la pregunta aplica según los datos ya cargados. */
   cuando?: (ctx: ContextoEventoParcial) => boolean;
@@ -65,6 +66,7 @@ const PREGUNTAS_TIRO_CAMPO: readonly PreguntaSeguimiento[] = [
     etiqueta: 'Jugador que lanza',
     tipoCampo: 'jugador',
     obligatorio: true,
+    alcanceEquipo: 'mismo',
     estaCompleto: estaJugadorOEquipoCompleto,
   },
   {
@@ -79,6 +81,7 @@ const PREGUNTAS_TIRO_CAMPO: readonly PreguntaSeguimiento[] = [
     etiqueta: 'Asistencia',
     tipoCampo: 'asistencia',
     obligatorio: true,
+    alcanceEquipo: 'mismo',
     cuando: (ctx) => ctx.datos.resultado === 'convertido',
     estaCompleto: (ctx) =>
       (typeof ctx.datos.asistenciaJugadorId === 'string' &&
@@ -97,6 +100,7 @@ const PREGUNTAS_TIRO_CAMPO: readonly PreguntaSeguimiento[] = [
     etiqueta: 'Jugador que tapona',
     tipoCampo: 'jugador',
     obligatorio: true,
+    alcanceEquipo: 'contrario',
     cuando: (ctx) =>
       ctx.datos.resultado === 'errado' && ctx.datos.bloqueado === true,
     estaCompleto: (ctx) =>
@@ -110,6 +114,7 @@ const PREGUNTAS_TIRO_CAMPO: readonly PreguntaSeguimiento[] = [
     etiqueta: 'Rebote',
     tipoCampo: 'rebote',
     obligatorio: true,
+    alcanceEquipo: 'ambos',
     cuando: (ctx) => ctx.datos.resultado === 'errado',
     estaCompleto: (ctx) => esReboteValido(ctx.datos.rebote),
   },
@@ -148,6 +153,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que lanza',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: estaJugadorOEquipoCompleto,
       },
       {
@@ -162,6 +168,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Rebote',
         tipoCampo: 'rebote',
         obligatorio: true,
+        alcanceEquipo: 'ambos',
         cuando: (ctx) => ctx.datos.resultado === 'errado',
         estaCompleto: (ctx) =>
           ctx.datos.sinRebote === true || esReboteValido(ctx.datos.rebote),
@@ -184,6 +191,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador (o rebote de equipo)',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: (ctx) =>
           estaJugadorOEquipoCompleto(ctx) || ctx.datos.reboteDeEquipo === true,
       },
@@ -212,6 +220,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que comete la falta',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: estaJugadorOEquipoCompleto,
       },
       {
@@ -232,6 +241,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que recibe la falta',
         tipoCampo: 'jugador',
         obligatorio: false,
+        alcanceEquipo: 'contrario',
       },
       {
         campo: 'datos.sobreTiro',
@@ -271,6 +281,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que comete la pérdida',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: estaJugadorOEquipoCompleto,
       },
       {
@@ -291,6 +302,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que robó',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'contrario',
         cuando: (ctx) => ctx.datos.tipo === 'robo',
         estaCompleto: (ctx) =>
           (typeof ctx.datos.roboJugadorId === 'string' &&
@@ -316,6 +328,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que robó',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: estaJugadorOEquipoCompleto,
       },
     ],
@@ -336,6 +349,7 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         etiqueta: 'Jugador que taponó',
         tipoCampo: 'jugador',
         obligatorio: true,
+        alcanceEquipo: 'mismo',
         estaCompleto: estaJugadorOEquipoCompleto,
       },
     ],
