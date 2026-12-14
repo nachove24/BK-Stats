@@ -1,7 +1,5 @@
-import { PALETA_COLORES_EQUIPO } from '../util/configuracionPartido.ts';
 import { generarIdEquipoGuardado } from '../util/equiposGuardados.ts';
 import {
-  migrarEquipo,
   type EquipoGuardado,
   type RepositorioEquipos,
 } from './RepositorioEquipos.ts';
@@ -47,22 +45,47 @@ function validarEquipos(equipos: unknown): EquipoGuardado[] {
     fallar('El respaldo no contiene una lista de equipos.');
   }
 
-  const ids = new Set<string>();
   return equipos.map((valor, indice) => {
     const referencia =
       esObjeto(valor) && typeof valor.id === 'string' && valor.id.trim()
         ? `«${valor.id}»`
         : `#${indice + 1}`;
     try {
-      const equipo = migrarEquipo(valor);
-      if (!PALETA_COLORES_EQUIPO.some((color) => color.valor === equipo.color)) {
-        fallar(`El color de ${referencia} no pertenece a la paleta.`);
+      if (!esObjeto(valor)) {
+        fallar('El documento del equipo no tiene un formato válido.');
       }
-      if (ids.has(equipo.id)) {
-        fallar(`El id de equipo ${equipo.id} está repetido en el archivo.`);
+      if (valor.version !== 1) {
+        fallar(`Versión de equipo no soportada: ${String(valor.version)}.`);
       }
-      ids.add(equipo.id);
-      return equipo;
+      if (
+        typeof valor.id !== 'string' ||
+        !valor.id.trim() ||
+        typeof valor.nombre !== 'string' ||
+        !valor.nombre.trim() ||
+        typeof valor.color !== 'string' ||
+        !valor.color.trim() ||
+        typeof valor.creadoEn !== 'number' ||
+        !Number.isFinite(valor.creadoEn) ||
+        typeof valor.actualizadoEn !== 'number' ||
+        !Number.isFinite(valor.actualizadoEn) ||
+        !Array.isArray(valor.jugadores)
+      ) {
+        fallar('El documento del equipo tiene campos obligatorios inválidos.');
+      }
+      for (const jugador of valor.jugadores) {
+        if (
+          !esObjeto(jugador) ||
+          typeof jugador.id !== 'string' ||
+          !jugador.id.trim() ||
+          typeof jugador.nombre !== 'string' ||
+          !jugador.nombre.trim() ||
+          typeof jugador.numero !== 'number' ||
+          !Number.isFinite(jugador.numero)
+        ) {
+          fallar('El documento del equipo contiene un jugador inválido.');
+        }
+      }
+      return valor as unknown as EquipoGuardado;
     } catch (causa) {
       const detalle = causa instanceof Error ? causa.message : String(causa);
       fallar(`Equipo ${referencia}: ${detalle}`);
@@ -81,8 +104,21 @@ export function crearRespaldoEquipos(
     tipo: TIPO_RESPALDO_EQUIPOS,
     version: 1,
     exportadoEn,
-    equipos: validarEquipos(equipos),
+    equipos: [...equipos],
   };
+}
+
+export function obtenerAdvertenciasRespaldoEquipos(
+  equipos: readonly EquipoGuardado[],
+): string[] {
+  return equipos.flatMap((equipo) => {
+    try {
+      validarEquipos([equipo]);
+      return [];
+    } catch (causa) {
+      return [causa instanceof Error ? causa.message : String(causa)];
+    }
+  });
 }
 
 export function serializarRespaldoEquipos(

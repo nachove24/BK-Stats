@@ -1,65 +1,8 @@
 import type { KeyboardEvent } from 'react';
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
+import { ZONAS_CANCHA as ZONAS } from '../dominio/zonas.ts';
 
-interface DefinicionZona {
-  nombre: string;
-  forma: string;
-}
-
-const ZONAS_BASE: readonly DefinicionZona[] = [
-  { nombre: 'Zona restringida', forma: 'M30 170 H82 V250 H30 Z' },
-  {
-    nombre: 'Pintura',
-    forma:
-      'M30 110 H155 V170 H30 Z M30 250 H155 V310 H30 Z M82 170 H155 V250 H82 Z',
-  },
-  { nombre: 'Tiro libre / codo', forma: 'M155 110 H255 V310 H155 Z' },
-  { nombre: 'Media distancia izquierda', forma: 'M80 24 H220 V110 H80 Z' },
-  { nombre: 'Media distancia central', forma: 'M255 110 H340 V310 H255 Z' },
-  { nombre: 'Media distancia derecha', forma: 'M80 310 H220 V396 H80 Z' },
-  { nombre: 'Esquina izquierda de triple', forma: 'M30 24 H80 V110 H30 Z' },
-  { nombre: 'Esquina derecha de triple', forma: 'M30 310 H80 V396 H30 Z' },
-  { nombre: 'Ala izquierda de triple', forma: 'M220 24 H340 V110 H220 Z' },
-  { nombre: 'Tope del arco de triple', forma: 'M340 24 H450 V396 H340 V310 H350 V110 H340 Z' },
-  { nombre: 'Ala derecha de triple', forma: 'M220 310 H340 V396 H220 Z' },
-  {
-    nombre: 'Fuera de cancha / lateral',
-    forma: 'M30 0 H450 V24 H30 Z M30 396 H450 V420 H30 Z',
-  },
-];
-
-interface ZonaCancha {
-  id: string;
-  etiqueta: string;
-  forma: string;
-  espejo: boolean;
-}
-
-export const ZONAS: readonly ZonaCancha[] = ZONAS_BASE.flatMap(
-  ({ nombre, forma }) => [
-    {
-      id: `izq-${idDesdeNombre(nombre)}`,
-      etiqueta: `Izq - ${nombre}`,
-      forma,
-      espejo: false,
-    },
-    {
-      id: `der-${idDesdeNombre(nombre)}`,
-      etiqueta: `Der - ${nombre}`,
-      forma,
-      espejo: true,
-    },
-  ],
-);
-
-function idDesdeNombre(nombre: string): string {
-  return nombre
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
+export { ZONAS };
 
 export function etiquetaZona(id: string): string {
   return ZONAS.find((zona) => zona.id === id)?.etiqueta ?? id;

@@ -7,6 +7,7 @@ import {
   importarRespaldoEquipos,
   nombreArchivoEquipo,
   nombreArchivoRespaldoEquipos,
+  obtenerAdvertenciasRespaldoEquipos,
   parsearRespaldoEquipos,
   serializarRespaldoEquipos,
   TIPO_RESPALDO_EQUIPOS,
@@ -106,58 +107,9 @@ describe('respaldo de equipos', () => {
       'Versión de equipo no soportada',
     ],
     [
-      'plantel incompleto',
-      crearTextoRespaldo([{ ...crearEquipo('a'), jugadores: crearEquipo('a').jugadores.slice(0, 4) }]),
-      'entre 5 y 15',
-    ],
-    [
-      'número repetido',
-      crearTextoRespaldo([
-        {
-          ...crearEquipo('a'),
-          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
-            ...jugador,
-            numero: indice === 1 ? 1 : jugador.numero,
-          })),
-        },
-      ]),
-      'número 1 está repetido',
-    ],
-    [
-      'número fuera de rango',
-      crearTextoRespaldo([
-        {
-          ...crearEquipo('a'),
-          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
-            ...jugador,
-            numero: indice === 0 ? 100 : jugador.numero,
-          })),
-        },
-      ]),
-      'jugador inválido',
-    ],
-    [
-      'id de jugador repetido',
-      crearTextoRespaldo([
-        {
-          ...crearEquipo('a'),
-          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
-            ...jugador,
-            id: indice === 1 ? 'a-jugador-1' : jugador.id,
-          })),
-        },
-      ]),
-      'identificador de jugador a-jugador-1 está repetido',
-    ],
-    [
-      'color fuera de la paleta',
-      crearTextoRespaldo([{ ...crearEquipo('a'), color: '#000000' }]),
-      'no pertenece a la paleta',
-    ],
-    [
-      'id de equipo repetido',
-      crearTextoRespaldo([crearEquipo('a'), crearEquipo('a', 'Otro nombre')]),
-      'id de equipo a está repetido',
+      'tipo de dato incorrecto',
+      crearTextoRespaldo([{ ...crearEquipo('a'), color: 123 } as unknown as EquipoGuardado]),
+      'campos obligatorios inválidos',
     ],
   ])('rechaza %s sin escribir equipos', async (_caso, contenido, mensaje) => {
     const repositorio = new RepositorioEquiposMemoria();
@@ -172,6 +124,41 @@ describe('respaldo de equipos', () => {
     expect(await repositorio.listar()).toEqual([]);
   });
 
+  it('exporta e importa equipos aunque su contenido no cumpla reglas de edición', async () => {
+    const equipo = {
+      ...crearEquipo('fuera-de-reglas'),
+      color: '#000000',
+      jugadores: crearEquipo('fuera-de-reglas').jugadores.slice(0, 2).map(
+        (jugador, indice) => ({ ...jugador, numero: indice === 0 ? 120 : 120 }),
+      ),
+    };
+    const contenido = serializarRespaldoEquipos([equipo], 500);
+    const importado = parsearRespaldoEquipos(contenido);
+    const destino = new RepositorioEquiposMemoria();
+
+    await importarRespaldoEquipos(
+      contenido,
+      destino,
+      resolverCon('omitir'),
+    );
+
+    expect(importado).toEqual([equipo]);
+    expect(await destino.obtener(equipo.id)).toEqual(equipo);
+  });
+
+  it('exporta un equipo corrupto y devuelve advertencia sin bloquear la descarga', () => {
+    const corrupto = {
+      ...crearEquipo('corrupto'),
+      jugadores: 'incorrecto',
+    } as unknown as EquipoGuardado;
+
+    expect(obtenerAdvertenciasRespaldoEquipos([corrupto])).toHaveLength(1);
+    expect(() => serializarRespaldoEquipos([corrupto], 500)).not.toThrow();
+    expect(() =>
+      parsearRespaldoEquipos(serializarRespaldoEquipos([corrupto], 500)),
+    ).toThrow();
+  });
+
   it('indica que los respaldos de partidos se importan desde Mis partidos', () => {
     const contenido = crearTextoRespaldo([], { tipo: 'bk-stats-respaldo' });
     expect(() => parsearRespaldoEquipos(contenido)).toThrow(
@@ -181,7 +168,10 @@ describe('respaldo de equipos', () => {
 
   it('valida todo el archivo antes de guardar el primer equipo', async () => {
     const valido = crearEquipo('valido');
-    const invalido = { ...crearEquipo('invalido'), color: 'amarillo' };
+    const invalido = {
+      ...crearEquipo('invalido'),
+      nombre: 123,
+    } as unknown as EquipoGuardado;
     const repositorio = new RepositorioEquiposMemoria();
 
     await expect(

@@ -26,6 +26,7 @@ import type {
 } from '../persistencia/RepositorioPartidos.ts';
 import {
   nombreArchivoPartido,
+  obtenerAdvertenciasRespaldoPartidos,
   serializarRespaldoPartidos,
 } from '../persistencia/respaldoPartidos.ts';
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
@@ -623,6 +624,9 @@ export function PantallaEdicion({
 
   const exportarRespaldo = () => {
     try {
+      const advertencias = obtenerAdvertenciasRespaldoPartidos([
+        sesion.original,
+      ]);
       const contenido = serializarRespaldoPartidos(
         [sesion.original],
         Date.now(),
@@ -637,7 +641,11 @@ export function PantallaEdicion({
       enlace.click();
       enlace.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      setErrorGuardado(null);
+      setErrorGuardado(
+        advertencias.length
+          ? `El archivo se exportó, pero puede no reimportarse:\n${advertencias.join('\n')}`
+          : null,
+      );
       setAviso('Se descargó el respaldo del partido guardado.');
     } catch (causa) {
       setErrorGuardado(

@@ -15,6 +15,7 @@ import {
   ejecutarImportacionEquipos,
   nombreArchivoEquipo,
   nombreArchivoRespaldoEquipos,
+  obtenerAdvertenciasRespaldoEquipos,
   parsearRespaldoEquipos,
   serializarRespaldoEquipos,
   type ConflictoEquipo,
@@ -211,11 +212,16 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
 
   const exportarEquipo = (equipo: EquipoGuardado) => {
     try {
+      const advertencias = obtenerAdvertenciasRespaldoEquipos([equipo]);
       descargarJson(
         nombreArchivoEquipo(equipo),
         serializarRespaldoEquipos([equipo], Date.now()),
       );
-      setAviso(null);
+      setAviso(
+        advertencias.length
+          ? `El archivo se exportó, pero puede no reimportarse: ${advertencias.join('; ')}`
+          : null,
+      );
       setMensaje(`Se exportó «${equipo.nombre}».`);
     } catch (causa) {
       setAviso(
@@ -229,11 +235,16 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
   const exportarTodos = async () => {
     try {
       const documentos = await repositorioEquipos.listar();
+      const advertencias = obtenerAdvertenciasRespaldoEquipos(documentos);
       descargarJson(
         nombreArchivoRespaldoEquipos(),
         serializarRespaldoEquipos(documentos, Date.now()),
       );
-      setAviso(repositorioEquipos.aviso ?? null);
+      setAviso(
+        advertencias.length
+          ? `El respaldo se exportó, pero puede no reimportarse: ${advertencias.join('; ')}`
+          : repositorioEquipos.aviso ?? null,
+      );
       setMensaje(`Se exportaron ${documentos.length} equipos.`);
     } catch (causa) {
       setAviso(

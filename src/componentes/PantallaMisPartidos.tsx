@@ -4,6 +4,7 @@ import type { DocumentoPartidoV1 } from '../persistencia/RepositorioPartidos.ts'
 import {
   nombreArchivoPartido,
   nombreArchivoRespaldoCompleto,
+  obtenerAdvertenciasRespaldoPartidos,
   parsearRespaldoPartidos,
   serializarRespaldoPartidos,
   type DecisionDuplicado,
@@ -51,6 +52,7 @@ export function PantallaMisPartidos({
   const persistenciaError = useTiendaPartido((s) => s.persistenciaError);
   const [partidos, setPartidos] = useState<DocumentoPartidoV1[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [avisoExportacion, setAvisoExportacion] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [importando, setImportando] = useState(false);
   const [duplicado, setDuplicado] = useState<DocumentoPartidoV1 | null>(null);
@@ -81,12 +83,19 @@ export function PantallaMisPartidos({
 
   const exportarPartido = (partido: DocumentoPartidoV1) => {
     try {
+      const advertencias = obtenerAdvertenciasRespaldoPartidos([partido]);
       descargarJson(
         nombreArchivoPartido(partido),
         serializarRespaldoPartidos([partido], Date.now()),
       );
       setError(null);
+      setAvisoExportacion(
+        advertencias.length
+          ? `Se exportó el partido, pero puede no reimportarse:\n${advertencias.join('\n')}`
+          : null,
+      );
     } catch (causa) {
+      setAvisoExportacion(null);
       setError(
         `No se pudo exportar el partido: ${
           causa instanceof Error ? causa.message : String(causa)
@@ -98,17 +107,24 @@ export function PantallaMisPartidos({
   const exportarTodos = async () => {
     try {
       const documentos = await listarPartidos();
+      const advertencias = obtenerAdvertenciasRespaldoPartidos(documentos);
       descargarJson(
         nombreArchivoRespaldoCompleto(),
         serializarRespaldoPartidos(documentos, Date.now()),
       );
       setError(null);
+      setAvisoExportacion(
+        advertencias.length
+          ? `Se exportó el respaldo, pero puede no reimportarse:\n${advertencias.join('\n')}`
+          : null,
+      );
     } catch (causa) {
       setError(
         `No se pudo exportar el respaldo: ${
           causa instanceof Error ? causa.message : String(causa)
         }`,
       );
+      setAvisoExportacion(null);
     }
   };
 
@@ -258,6 +274,11 @@ export function PantallaMisPartidos({
           role={error.startsWith('Importación completada') ? 'status' : 'alert'}
         >
           {error}
+        </p>
+      )}
+      {avisoExportacion && (
+        <p className="aviso-partidos" role="status">
+          {avisoExportacion}
         </p>
       )}
       {!error && persistenciaError && (

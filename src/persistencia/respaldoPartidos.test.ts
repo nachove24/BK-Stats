@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EQUIPO_PROPIO_ID } from '../datosPrueba.ts';
+import type { Evento, TipoEvento } from '../dominio/tipos.ts';
 import { RepositorioPartidosMemoria } from './RepositorioPartidosMemoria.ts';
 import { migrar, type DocumentoPartidoV1 } from './RepositorioPartidos.ts';
 import {
@@ -8,6 +9,7 @@ import {
   importarRespaldoPartidos,
   nombreArchivoPartido,
   nombreArchivoRespaldoCompleto,
+  obtenerAdvertenciasRespaldoPartidos,
   ordenarPartidos,
   parsearRespaldoPartidos,
   serializarRespaldoPartidos,
@@ -59,6 +61,27 @@ async function crearDocumento(
   return { ...migrar(guardado), estado };
 }
 
+function eventoPrueba(
+  partidoId: string,
+  id: string,
+  tipo: TipoEvento,
+  datos: Record<string, unknown> = {},
+): Evento {
+  return {
+    id,
+    partidoId,
+    periodo: 1,
+    relojMs: 300_000,
+    ordenCreacion: 1,
+    equipoId: EQUIPO_PROPIO_ID,
+    jugadorId: 'local-1',
+    tipo,
+    datos,
+    estado: 'pendiente',
+    faltan: [],
+  } as Evento;
+}
+
 describe('respaldo de partidos', () => {
   it('exporta e importa un partido conservando eventos, pendientes y reloj', async () => {
     const documento = await crearDocumento(10_000);
@@ -98,6 +121,119 @@ describe('respaldo de partidos', () => {
     );
   });
 
+  it.each([0, 1, 2, 3])(
+    'exporta e importa una falta con %i tiros libres',
+    async (tirosLibres) => {
+      const base = await crearDocumento(10_000);
+      const documento = {
+        ...base,
+        eventos: [
+          eventoPrueba(base.id, `falta-${tirosLibres}`, 'falta', {
+            tipo: 'personal',
+            tirosLibres,
+          }),
+        ],
+      };
+
+      expect(
+        parsearRespaldoPartidos(
+          serializarRespaldoPartidos([documento], 20_000),
+        )[0]?.eventos,
+      ).toEqual(documento.eventos);
+    },
+  );
+
+  it.each([
+    'personal',
+    'ofensiva',
+    'tecnica',
+    'antideportiva',
+    'descalificante',
+  ])('acepta los datos de falta de tipo %s definidos en la configuración', async (tipo) => {
+    const base = await crearDocumento(10_000);
+    const documento = {
+      ...base,
+      eventos: [
+        eventoPrueba(base.id, `falta-${tipo}`, 'falta', {
+          tipo,
+          sobreTiro: 'ninguno',
+          tirosLibres: 0,
+        }),
+      ],
+    };
+
+    expect(() =>
+      parsearRespaldoPartidos(
+        serializarRespaldoPartidos([documento], 20_000),
+      ),
+    ).not.toThrow();
+  });
+
+  it('exporta e importa faltas pendientes sin tiros libres y discrepancias de tiros', async () => {
+    const base = await crearDocumento(10_000);
+    const pendiente = eventoPrueba(base.id, 'falta-pendiente', 'falta', {
+      tipo: 'personal',
+    });
+    const conDosTiros = eventoPrueba(base.id, 'falta-con-tiros', 'falta', {
+      tipo: 'personal',
+      tirosLibres: 2,
+    });
+    const documento = {
+      ...base,
+      eventos: [pendiente, conDosTiros],
+    };
+
+    const importado = parsearRespaldoPartidos(
+      serializarRespaldoPartidos([documento], 20_000),
+    )[0];
+    expect(importado?.eventos).toEqual(documento.eventos);
+    expect(importado?.eventos.some((evento) => evento.tipo === 'tiroLibre')).toBe(
+      false,
+    );
+  });
+
+  it('hace ida y vuelta con todos los tipos de evento', async () => {
+    const base = await crearDocumento(10_000);
+    const tiposYDatos: Array<[TipoEvento, Record<string, unknown>]> = [
+      ['tiro2', {}],
+      ['tiro3', {}],
+      ['tiroLibre', {}],
+      ['rebote', { tipo: 'ofensivo' }],
+      ['falta', { tipo: 'tecnica', sobreTiro: 'ninguno', tirosLibres: 0 }],
+      ['perdida', { tipo: 'otra' }],
+      ['robo', {}],
+      ['tapon', {}],
+      ['tiempoMuerto', {}],
+      ['sustitucion', { sale: 'local-1', entra: 'local-2' }],
+    ];
+    const documento = {
+      ...base,
+      eventos: tiposYDatos.map(([tipo, datos], indice) =>
+        eventoPrueba(base.id, `evento-${indice}`, tipo, datos),
+      ),
+    };
+
+    expect(
+      parsearRespaldoPartidos(
+        serializarRespaldoPartidos([documento], 20_000),
+      )[0]?.eventos,
+    ).toEqual(documento.eventos);
+  });
+
+  it('exporta datos estructuralmente inválidos y devuelve advertencias no bloqueantes', async () => {
+    const base = await crearDocumento(10_000);
+    const corrupto = {
+      ...base,
+      partido: { ...base.partido, jugadores: 'incorrecto' },
+    } as unknown as DocumentoPartidoV1;
+
+    expect(obtenerAdvertenciasRespaldoPartidos([corrupto])).toHaveLength(1);
+    expect(() => serializarRespaldoPartidos([corrupto], 20_000)).not.toThrow();
+    expect(() =>
+      parsearRespaldoPartidos(serializarRespaldoPartidos([corrupto], 20_000)),
+    ).toThrow();
+  });
+
   it('rechaza JSON, tipo, versión y estructura inválidos sin guardar', async () => {
     const documento = await crearDocumento(10_000);
     const entradas = [
@@ -112,6 +248,20 @@ describe('respaldo de partidos', () => {
           {
             ...documento,
             partido: { ...documento.partido, equipos: [] },
+          },
+        ],
+      }),
+      JSON.stringify({
+        tipo: 'bk-stats-respaldo',
+        version: 1,
+        exportadoEn: 1,
+        partidos: [
+          {
+            ...documento,
+            eventos: documento.eventos.map((evento) => ({
+              ...evento,
+              relojMs: 'incorrecto',
+            })),
           },
         ],
       }),
@@ -151,12 +301,12 @@ describe('respaldo de partidos', () => {
     ).toThrow('Versión de partido no soportada: 2');
   });
 
-  it('valida todos los partidos antes de iniciar la importación', async () => {
+  it('valida estructuras corruptas antes de iniciar la importación', async () => {
     const valido = await crearDocumento(10_000);
     const invalido = {
       ...valido,
-      partido: { ...valido.partido, jugadores: [] },
-    };
+      partido: { ...valido.partido, jugadores: 'incorrecto' },
+    } as unknown as DocumentoPartidoV1;
     const destino = new RepositorioPartidosMemoria();
 
     await expect(
@@ -166,7 +316,7 @@ describe('respaldo de partidos', () => {
         async () => 'omitir',
         (_partido, intento) => `copia-${intento}`,
       ),
-    ).rejects.toThrow('Cada equipo debe tener entre 5 y 15 jugadores');
+    ).rejects.toThrow('Falta la lista de jugadores del partido');
     expect(await destino.listar()).toHaveLength(0);
   });
 
