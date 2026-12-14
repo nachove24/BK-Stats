@@ -601,4 +601,9 @@ export function crearTiendaPartido(
   return tienda;
 }
 
-export const useTiendaPartido = crearTiendaPartido();
+export const repositorioPartidosApp = crearRepositorioPartidos();
+export const useTiendaPartido = crearTiendaPartido(
+  PARTIDO_PRUEBA,
+  undefined,
+  repositorioPartidosApp,
+);

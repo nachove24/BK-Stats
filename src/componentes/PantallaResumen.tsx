@@ -30,6 +30,7 @@ import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 interface PantallaResumenProps {
   documento?: DocumentoPartidoV1;
   onVolver: () => void;
+  onEditar?: (soloPendientes: boolean) => void;
 }
 
 interface ColumnaTabla {
@@ -349,6 +350,7 @@ function TablaEquipo({
 export function PantallaResumen({
   documento,
   onVolver,
+  onEditar,
 }: PantallaResumenProps) {
   const partidoActivo = useTiendaPartido((estado) => estado.partidoActivo);
   const partidoTienda = useTiendaPartido((estado) => estado.partido);
@@ -540,6 +542,15 @@ export function PantallaResumen({
           </p>
         </div>
         <div className="resumen-cabecera-acciones resumen-controles">
+          {onEditar && (
+            <button
+              type="button"
+              className="resumen-btn"
+              onClick={() => onEditar(false)}
+            >
+              Editar eventos
+            </button>
+          )}
           <button
             type="button"
             className="resumen-btn"
@@ -614,13 +625,24 @@ export function PantallaResumen({
       </section>
 
       {resumen.eventosPendientes > 0 && (
-        <p className="resumen-aviso-pendientes" role="status">
-          Hay {resumen.eventosPendientes}{' '}
-          {resumen.eventosPendientes === 1
-            ? 'evento pendiente'
-            : 'eventos pendientes'}{' '}
-          en este segmento. Los datos confirmados ya se incluyen.
-        </p>
+        <div className="resumen-aviso-pendientes" role="status">
+          <span>
+            Hay {resumen.eventosPendientes}{' '}
+            {resumen.eventosPendientes === 1
+              ? 'evento pendiente'
+              : 'eventos pendientes'}{' '}
+            en este segmento. Los datos confirmados ya se incluyen.
+          </span>
+          {onEditar && (
+            <button
+              type="button"
+              className="resumen-btn"
+              onClick={() => onEditar(true)}
+            >
+              Completar pendientes
+            </button>
+          )}
+        </div>
       )}
       {resumen.errores.length > 0 && (
         <details className="resumen-errores" open>

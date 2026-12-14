@@ -5,11 +5,18 @@ import { CanchaZonas } from './componentes/CanchaZonas.tsx';
 import { ColaPendientes } from './componentes/ColaPendientes.tsx';
 import { HistorialEventos } from './componentes/HistorialEventos.tsx';
 import { PantallaConfiguracion } from './componentes/PantallaConfiguracion.tsx';
+import { PantallaEdicion } from './componentes/PantallaEdicion.tsx';
 import { PantallaMisPartidos } from './componentes/PantallaMisPartidos.tsx';
 import { PantallaResumen } from './componentes/PantallaResumen.tsx';
 import { TablaJugadores } from './componentes/TablaJugadores.tsx';
 import { VentanitaSeguimiento } from './componentes/VentanitaSeguimiento.tsx';
-import { useTiendaPartido } from './estado/tiendaPartido.ts';
+import {
+  repositorioPartidosApp,
+  useTiendaPartido,
+} from './estado/tiendaPartido.ts';
+import { obtenerRestanteMs } from './dominio/reloj.ts';
+import type { Evento } from './dominio/tipos.ts';
+import type { DocumentoPartidoV1 } from './persistencia/RepositorioPartidos.ts';
 import { solicitarAlmacenamientoPersistente } from './pwa/almacenamientoPersistente.ts';
 import { prepararActualizaciones } from './pwa/actualizaciones.ts';
 import {
@@ -21,6 +28,11 @@ import {
   ESTADO_NAVEGACION_INICIAL,
   reducirNavegacion,
 } from './util/navegacionResumen.ts';
+import {
+  abrirPantallaEdicion,
+  cerrarPantallaEdicion,
+  type ContextoPantallaEdicion,
+} from './util/navegacionEdicion.ts';
 
 interface EventoAntesDeInstalar extends Event {
   prompt: () => Promise<void>;
@@ -89,6 +101,33 @@ function esElementoDeTexto(target: EventTarget | null): boolean {
   );
 }
 
+function snapshotPartidoActual(ahora: number): DocumentoPartidoV1 | null {
+  const estado = useTiendaPartido.getState();
+  if (estado.partidoCreadoEn === null) return null;
+  return {
+    version: 1,
+    id: estado.partido.id,
+    creadoEn: estado.partidoCreadoEn,
+    actualizadoEn: ahora,
+    estado: estado.partidoActivo ? 'en_juego' : 'finalizado',
+    partido: estado.partido,
+    eventos: estado.eventos,
+    reloj: {
+      config: estado.reloj.config,
+      periodo: estado.reloj.periodo,
+      restanteMs: obtenerRestanteMs(estado.reloj, ahora),
+      estabaCorriendo: estado.reloj.corriendo,
+    },
+    modoRegistro: estado.modoSoloMiEquipo
+      ? 'solo_mi_equipo'
+      : 'ambos_equipos',
+    metadataInterfaz: {
+      coloresEquipos: estado.coloresEquipos,
+      equipoVisibleId: estado.equipoSeleccionadoId,
+    },
+  };
+}
+
 export function App() {
   const [navegacion, navegar] = useReducer(
     reducirNavegacion,
@@ -106,6 +145,7 @@ export function App() {
   const [errorActualizacion, setErrorActualizacion] = useState<string | null>(
     null,
   );
+  const [edicion, setEdicion] = useState<ContextoPantallaEdicion | null>(null);
   const actualizarServiceWorker = useRef<(() => Promise<void>) | null>(null);
   const registroIniciado = useRef(false);
   const iniciarPartido = useTiendaPartido((s) => s.iniciarPartido);
@@ -124,6 +164,10 @@ export function App() {
   const ajustarReloj = useTiendaPartido((s) => s.ajustarReloj);
   const deshacer = useTiendaPartido((s) => s.deshacer);
   const cerrarEventoActivo = useTiendaPartido((s) => s.cerrarEventoActivo);
+  const pausarReloj = useTiendaPartido((s) => s.pausarReloj);
+  const reemplazarEventosPartidoActivo = useTiendaPartido(
+    (s) => s.reemplazarEventosPartidoActivo,
+  );
 
   useEffect(() => {
     void cargarUltimoPartidoEnJuego();
@@ -198,8 +242,9 @@ export function App() {
 
   useEffect(() => {
     const mostrandoPartidoActivo =
-      pantalla === 'partido' ||
-      (pantalla === 'resumen' && navegacion.documentoResumen === null);
+      !edicion &&
+      (pantalla === 'partido' ||
+        (pantalla === 'resumen' && navegacion.documentoResumen === null));
     if (!mostrandoPartidoActivo || !partidoActivo) return;
 
     const guardarSiOculta = () => {
@@ -217,12 +262,13 @@ export function App() {
       document.removeEventListener('visibilitychange', guardarSiOculta);
       window.removeEventListener('pagehide', guardarAlSalir);
     };
-  }, [pantalla, navegacion.documentoResumen, partidoActivo, guardarAhora]);
+  }, [edicion, pantalla, navegacion.documentoResumen, partidoActivo, guardarAhora]);
 
   useEffect(() => {
     const mostrandoPartidoActivo =
-      pantalla === 'partido' ||
-      (pantalla === 'resumen' && navegacion.documentoResumen === null);
+      !edicion &&
+      (pantalla === 'partido' ||
+        (pantalla === 'resumen' && navegacion.documentoResumen === null));
     if (
       !mostrandoPartidoActivo ||
       !partidoActivo ||
@@ -237,6 +283,7 @@ export function App() {
     return () => window.clearInterval(id);
   }, [
     pantalla,
+    edicion,
     navegacion.documentoResumen,
     partidoActivo,
     relojCorriendo,
@@ -244,7 +291,7 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (pantalla !== 'partido') return;
+    if (edicion || pantalla !== 'partido') return;
 
     const manejarTecla = (e: KeyboardEvent) => {
       if (esElementoDeTexto(e.target)) return;
@@ -283,6 +330,7 @@ export function App() {
     return () => window.removeEventListener('keydown', manejarTecla);
   }, [
     pantalla,
+    edicion,
     alternarReloj,
     ajustarReloj,
     deshacer,
@@ -322,6 +370,22 @@ export function App() {
   const terminarPartido = async () => {
     await finalizarPartido(Date.now());
     navegar({ tipo: 'abrir-resumen-finalizado' });
+  };
+
+  const abrirEdicion = (
+    documento: DocumentoPartidoV1,
+    soloPendientes = false,
+  ) => {
+    const estado = useTiendaPartido.getState();
+    const esActivo =
+      estado.partidoActivo && estado.partido.id === documento.id;
+    setEdicion(
+      abrirPantallaEdicion(
+        documento,
+        soloPendientes,
+        esActivo ? documento.id : null,
+      ),
+    );
   };
 
   const instalarApp = async () => {
@@ -364,6 +428,23 @@ export function App() {
       />
     ) : null;
 
+  if (edicion) {
+    return (
+      <PantallaEdicion
+        key={edicion.documento.id}
+        documento={edicion.documento}
+        soloPendientesInicial={edicion.soloPendientes}
+        esPartidoActivo={edicion.partidoActivoId === edicion.documento.id}
+        repositorio={repositorioPartidosApp}
+        alVolver={() => setEdicion(cerrarPantallaEdicion())}
+        alAplicarEventos={async (eventos: readonly Evento[]) => {
+          reemplazarEventosPartidoActivo(eventos);
+        }}
+        alPausarReloj={() => pausarReloj(Date.now())}
+      />
+    );
+  }
+
   if (pantalla === 'configuracion') {
     return (
       <>
@@ -399,6 +480,7 @@ export function App() {
           onResumen={(documento) =>
             navegar({ tipo: 'abrir-resumen-guardado', documento })
           }
+          onEditar={(documento) => abrirEdicion(documento)}
         />
       </>
     );
@@ -411,6 +493,11 @@ export function App() {
         <PantallaResumen
           documento={navegacion.documentoResumen ?? undefined}
           onVolver={() => navegar({ tipo: 'volver-resumen' })}
+          onEditar={(soloPendientes) => {
+            const documento =
+              navegacion.documentoResumen ?? snapshotPartidoActual(Date.now());
+            if (documento) abrirEdicion(documento, soloPendientes);
+          }}
         />
       </>
     );

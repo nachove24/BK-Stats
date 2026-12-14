@@ -15,6 +15,7 @@ interface PantallaMisPartidosProps {
   onVolver: () => void;
   onRetomar: (id: string) => void;
   onResumen: (documento: DocumentoPartidoV1) => void;
+  onEditar: (documento: DocumentoPartidoV1) => void;
 }
 
 function descargarJson(nombre: string, contenido: string): void {
@@ -41,6 +42,7 @@ export function PantallaMisPartidos({
   onVolver,
   onRetomar,
   onResumen,
+  onEditar,
 }: PantallaMisPartidosProps) {
   const listarPartidos = useTiendaPartido((s) => s.listarPartidosGuardados);
   const eliminarPartido = useTiendaPartido((s) => s.eliminarPartidoGuardado);
@@ -334,6 +336,13 @@ export function PantallaMisPartidos({
                     onClick={() => onResumen(partido)}
                   >
                     Resumen
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-partido-secundario"
+                    onClick={() => onEditar(partido)}
+                  >
+                    Editar eventos
                   </button>
                   <button
                     type="button"
