@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PALETA_COLORES_EQUIPO,
 } from '../util/configuracionPartido.ts';
@@ -11,6 +11,15 @@ import {
 } from '../util/equiposGuardados.ts';
 import type { EquipoGuardado } from '../persistencia/RepositorioEquipos.ts';
 import { repositorioEquipos } from '../persistencia/crearRepositorioEquipos.ts';
+import {
+  ejecutarImportacionEquipos,
+  nombreArchivoEquipo,
+  nombreArchivoRespaldoEquipos,
+  parsearRespaldoEquipos,
+  serializarRespaldoEquipos,
+  type ConflictoEquipo,
+  type DecisionConflictoEquipo,
+} from '../persistencia/respaldoEquipos.ts';
 
 interface PantallaMisEquiposProps {
   onVolver: () => void;
@@ -43,6 +52,18 @@ function fechaLegible(fecha: number): string {
   return new Date(fecha).toLocaleString('es');
 }
 
+function descargarJson(nombre: string, contenido: string): void {
+  const archivo = new Blob([contenido], { type: 'application/json' });
+  const url = URL.createObjectURL(archivo);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
   const [equipos, setEquipos] = useState<EquipoGuardado[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -53,6 +74,15 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
   >([]);
   const [aviso, setAviso] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [resumenImportacion, setResumenImportacion] = useState<
+    EquipoGuardado[] | null
+  >(null);
+  const [conflicto, setConflicto] = useState<ConflictoEquipo | null>(null);
+  const selectorArchivo = useRef<HTMLInputElement>(null);
+  const resolverConflictoRef = useRef<
+    ((decision: DecisionConflictoEquipo) => void) | null
+  >(null);
 
   const cargarEquipos = useCallback(async () => {
     setCargando(true);
@@ -179,6 +209,98 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
     }));
   };
 
+  const exportarEquipo = (equipo: EquipoGuardado) => {
+    try {
+      descargarJson(
+        nombreArchivoEquipo(equipo),
+        serializarRespaldoEquipos([equipo], Date.now()),
+      );
+      setAviso(null);
+      setMensaje(`Se exportó «${equipo.nombre}».`);
+    } catch (causa) {
+      setAviso(
+        `No se pudo exportar el equipo: ${
+          causa instanceof Error ? causa.message : String(causa)
+        }`,
+      );
+    }
+  };
+
+  const exportarTodos = async () => {
+    try {
+      const documentos = await repositorioEquipos.listar();
+      descargarJson(
+        nombreArchivoRespaldoEquipos(),
+        serializarRespaldoEquipos(documentos, Date.now()),
+      );
+      setAviso(repositorioEquipos.aviso ?? null);
+      setMensaje(`Se exportaron ${documentos.length} equipos.`);
+    } catch (causa) {
+      setAviso(
+        `No se pudo exportar el respaldo: ${
+          causa instanceof Error ? causa.message : String(causa)
+        }`,
+      );
+    }
+  };
+
+  const cargarArchivo = async (archivo: File | undefined) => {
+    if (!archivo) return;
+    setAviso(null);
+    setMensaje(null);
+    try {
+      setResumenImportacion(parsearRespaldoEquipos(await archivo.text()));
+    } catch (causa) {
+      setAviso(causa instanceof Error ? causa.message : String(causa));
+    }
+  };
+
+  const resolverConflicto = (
+    detalle: ConflictoEquipo,
+  ): Promise<DecisionConflictoEquipo> =>
+    new Promise((resolve) => {
+      resolverConflictoRef.current = resolve;
+      setConflicto(detalle);
+    });
+
+  const confirmarImportacion = async () => {
+    if (!resumenImportacion) return;
+    const paraImportar = resumenImportacion;
+    setResumenImportacion(null);
+    setImportando(true);
+    setAviso(null);
+    setMensaje(null);
+    try {
+      const resultado = await ejecutarImportacionEquipos(
+        paraImportar,
+        repositorioEquipos,
+        resolverConflicto,
+      );
+      await cargarEquipos();
+      setMensaje(
+        `Importación completada: ${resultado.importados} ${
+          resultado.importados === 1 ? 'equipo importado' : 'equipos importados'
+        } y ${resultado.omitidos} omitidos.`,
+      );
+    } catch (causa) {
+      setAviso(
+        `No se pudo completar la importación: ${
+          causa instanceof Error ? causa.message : String(causa)
+        }`,
+      );
+    } finally {
+      setImportando(false);
+      setConflicto(null);
+      resolverConflictoRef.current = null;
+    }
+  };
+
+  const elegirDecisionConflicto = (decision: DecisionConflictoEquipo) => {
+    resolverConflictoRef.current?.(decision);
+    resolverConflictoRef.current = null;
+    setConflicto(null);
+  };
+
   return (
     <section className="mis-equipos-contenedor" aria-label="Mis equipos">
       <header className="mis-equipos-cabecera">
@@ -188,12 +310,40 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
           <p>Guardá planteles para reutilizarlos en nuevos partidos.</p>
         </div>
         <div className="mis-equipos-acciones">
+          <button
+            type="button"
+            className="btn-archivo"
+            onClick={() => void exportarTodos()}
+          >
+            Exportar todos
+          </button>
+          <button
+            type="button"
+            className="btn-archivo"
+            disabled={importando}
+            onClick={() => selectorArchivo.current?.click()}
+          >
+            Importar
+          </button>
+          <input
+            ref={selectorArchivo}
+            className="selector-archivo-respaldo"
+            type="file"
+            accept=".json,application/json"
+            aria-label="Seleccionar respaldo de equipos JSON"
+            onChange={(evento) => {
+              const archivo = evento.currentTarget.files?.[0];
+              evento.currentTarget.value = '';
+              void cargarArchivo(archivo);
+            }}
+          />
           <button type="button" className="btn-volver" onClick={onVolver}>
             Volver a configuración
           </button>
           <button
             type="button"
             className="btn-partido-primario"
+            disabled={importando}
             onClick={abrirNuevo}
           >
             Crear equipo
@@ -239,6 +389,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
                 <button
                   type="button"
                   className="btn-partido-secundario"
+                  disabled={importando}
                   onClick={() => abrirEdicion(equipo)}
                 >
                   Editar
@@ -246,6 +397,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
                 <button
                   type="button"
                   className="btn-partido-secundario"
+                  disabled={importando}
                   onClick={() => void duplicar(equipo)}
                 >
                   Duplicar
@@ -253,9 +405,18 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
                 <button
                   type="button"
                   className="btn-partido-peligro"
+                  disabled={importando}
                   onClick={() => void eliminar(equipo)}
                 >
                   Eliminar
+                </button>
+                <button
+                  type="button"
+                  className="btn-partido-secundario"
+                  disabled={importando}
+                  onClick={() => exportarEquipo(equipo)}
+                >
+                  Exportar
                 </button>
               </div>
             </article>
@@ -441,6 +602,103 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
                 onClick={() => void guardar()}
               >
                 Guardar equipo
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {importando && (
+        <p className="aviso-partidos" role="status">
+          Importando equipos…
+        </p>
+      )}
+
+      {resumenImportacion && (
+        <div className="fondo-dialogo-partidos">
+          <section
+            className="dialogo-duplicado"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-resumen-equipos"
+          >
+            <h2 id="titulo-resumen-equipos">Confirmar importación</h2>
+            <p>
+              Se importarán {resumenImportacion.length}{' '}
+              {resumenImportacion.length === 1 ? 'equipo' : 'equipos'}:
+            </p>
+            <ul className="resumen-equipos-importacion">
+              {resumenImportacion.map((equipo) => (
+                <li key={equipo.id}>{equipo.nombre}</li>
+              ))}
+            </ul>
+            <div className="dialogo-duplicado-acciones">
+              <button
+                type="button"
+                className="btn-partido-primario"
+                onClick={() => void confirmarImportacion()}
+              >
+                Importar equipos
+              </button>
+              <button
+                type="button"
+                className="btn-partido-secundario"
+                onClick={() => setResumenImportacion(null)}
+              >
+                Cancelar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {conflicto && (
+        <div className="fondo-dialogo-partidos">
+          <section
+            className="dialogo-duplicado"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="titulo-conflicto-equipo"
+          >
+            <h2 id="titulo-conflicto-equipo">
+              {conflicto.tipo === 'id'
+                ? 'El equipo ya existe'
+                : 'El nombre ya está en uso'}
+            </h2>
+            <p>
+              <strong>{conflicto.importado.nombre}</strong>
+              {conflicto.tipo === 'id'
+                ? ' tiene un identificador que ya está guardado.'
+                : ` comparte nombre con «${conflicto.existente.nombre}».`}
+            </p>
+            <p>
+              {conflicto.tipo === 'id'
+                ? 'Elegí si querés reemplazarlo, guardar una copia con nuevos identificadores u omitirlo.'
+                : 'Para mantener nombres únicos, podés guardar una copia renombrada u omitir este equipo.'}
+            </p>
+            <div className="dialogo-duplicado-acciones">
+              {conflicto.tipo === 'id' && (
+                <button
+                  type="button"
+                  className="btn-partido-primario"
+                  onClick={() => elegirDecisionConflicto('reemplazar')}
+                >
+                  Reemplazar
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-partido-secundario"
+                onClick={() => elegirDecisionConflicto('copia')}
+              >
+                Guardar como copia
+              </button>
+              <button
+                type="button"
+                className="btn-partido-secundario"
+                onClick={() => elegirDecisionConflicto('omitir')}
+              >
+                Omitir
               </button>
             </div>
           </section>

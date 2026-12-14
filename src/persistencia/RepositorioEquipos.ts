@@ -48,14 +48,15 @@ export function migrarEquipo(documento: unknown): EquipoGuardado {
     typeof documento.color !== 'string' ||
     !documento.color.trim() ||
     !Array.isArray(documento.jugadores) ||
-    documento.jugadores.length < 5 ||
-    documento.jugadores.length > 15 ||
     typeof documento.creadoEn !== 'number' ||
     !Number.isFinite(documento.creadoEn) ||
     typeof documento.actualizadoEn !== 'number' ||
     !Number.isFinite(documento.actualizadoEn)
   ) {
     throw new Error('El documento del equipo versión 1 está incompleto.');
+  }
+  if (documento.jugadores.length < 5 || documento.jugadores.length > 15) {
+    throw new Error('El plantel debe tener entre 5 y 15 jugadores.');
   }
 
   const ids = new Set<string>();

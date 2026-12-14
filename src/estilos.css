@@ -2549,6 +2549,18 @@ body.partido-activo,
   margin-top: 4px;
 }
 
+.resumen-equipos-importacion {
+  max-height: min(45vh, 360px);
+  overflow: auto;
+  padding-left: 22px;
+  color: #334155;
+}
+
+.mis-equipos-acciones button,
+.equipo-guardado-acciones button {
+  min-height: 44px;
+}
+
 @media (max-width: 760px) {
   .mis-equipos-contenedor {
     gap: 12px;
