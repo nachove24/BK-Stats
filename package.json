@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "demo:reloj": "node scripts/demo-reloj.ts",
-    "demo:partido": "node scripts/demo-partido.ts"
+    "demo:partido": "node scripts/demo-partido.ts",
+    "demo:resumen": "node scripts/demo-resumen.ts"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

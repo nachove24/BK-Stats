@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from './datosPrueba.ts';
 import { BarraReloj } from './componentes/BarraReloj.tsx';
 import { CanchaZonas } from './componentes/CanchaZonas.tsx';
@@ -6,6 +6,7 @@ import { ColaPendientes } from './componentes/ColaPendientes.tsx';
 import { HistorialEventos } from './componentes/HistorialEventos.tsx';
 import { PantallaConfiguracion } from './componentes/PantallaConfiguracion.tsx';
 import { PantallaMisPartidos } from './componentes/PantallaMisPartidos.tsx';
+import { PantallaResumen } from './componentes/PantallaResumen.tsx';
 import { TablaJugadores } from './componentes/TablaJugadores.tsx';
 import { VentanitaSeguimiento } from './componentes/VentanitaSeguimiento.tsx';
 import { useTiendaPartido } from './estado/tiendaPartido.ts';
@@ -16,6 +17,10 @@ import {
   type APIWakeLock,
 } from './pwa/wakeLock.ts';
 import type { ConfiguracionPartido } from './util/configuracionPartido.ts';
+import {
+  ESTADO_NAVEGACION_INICIAL,
+  reducirNavegacion,
+} from './util/navegacionResumen.ts';
 
 interface EventoAntesDeInstalar extends Event {
   prompt: () => Promise<void>;
@@ -85,9 +90,11 @@ function esElementoDeTexto(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const [pantalla, setPantalla] = useState<
-    'configuracion' | 'partido' | 'mis-partidos'
-  >('configuracion');
+  const [navegacion, navegar] = useReducer(
+    reducirNavegacion,
+    ESTADO_NAVEGACION_INICIAL,
+  );
+  const pantalla = navegacion.pantalla;
   const [instalacionPendiente, setInstalacionPendiente] =
     useState<EventoAntesDeInstalar | null>(null);
   const [appInstalada, setAppInstalada] = useState(appYaInstalada);
@@ -190,7 +197,10 @@ export function App() {
   }, [pantalla]);
 
   useEffect(() => {
-    if (pantalla !== 'partido' || !partidoActivo) return;
+    const mostrandoPartidoActivo =
+      pantalla === 'partido' ||
+      (pantalla === 'resumen' && navegacion.documentoResumen === null);
+    if (!mostrandoPartidoActivo || !partidoActivo) return;
 
     const guardarSiOculta = () => {
       if (document.visibilityState === 'hidden') {
@@ -207,16 +217,31 @@ export function App() {
       document.removeEventListener('visibilitychange', guardarSiOculta);
       window.removeEventListener('pagehide', guardarAlSalir);
     };
-  }, [pantalla, partidoActivo, guardarAhora]);
+  }, [pantalla, navegacion.documentoResumen, partidoActivo, guardarAhora]);
 
   useEffect(() => {
-    if (pantalla !== 'partido' || !partidoActivo || !relojCorriendo) return;
+    const mostrandoPartidoActivo =
+      pantalla === 'partido' ||
+      (pantalla === 'resumen' && navegacion.documentoResumen === null);
+    if (
+      !mostrandoPartidoActivo ||
+      !partidoActivo ||
+      !relojCorriendo
+    ) {
+      return;
+    }
 
     const id = window.setInterval(() => {
       void guardarAhora(Date.now());
     }, 5_000);
     return () => window.clearInterval(id);
-  }, [pantalla, partidoActivo, relojCorriendo, guardarAhora]);
+  }, [
+    pantalla,
+    navegacion.documentoResumen,
+    partidoActivo,
+    relojCorriendo,
+    guardarAhora,
+  ]);
 
   useEffect(() => {
     if (pantalla !== 'partido') return;
@@ -269,32 +294,34 @@ export function App() {
     ahora: number,
   ) => {
     iniciarPartido(configuracion, ahora);
-    setPantalla('partido');
+    navegar({ tipo: 'ir', pantalla: 'partido' });
   };
 
   const retomarUltimoPartido = () => {
-    if (retomarPartido(Date.now())) setPantalla('partido');
+    if (retomarPartido(Date.now())) {
+      navegar({ tipo: 'ir', pantalla: 'partido' });
+    }
   };
 
   const volverAConfiguracion = async () => {
     await guardarAhora(Date.now());
-    setPantalla('configuracion');
+    navegar({ tipo: 'ir', pantalla: 'configuracion' });
   };
 
   const abrirMisPartidos = async () => {
     if (pantalla === 'partido') await guardarAhora(Date.now());
-    setPantalla('mis-partidos');
+    navegar({ tipo: 'ir', pantalla: 'mis-partidos' });
   };
 
   const retomarPartidoDeLista = async (id: string) => {
     if (await retomarPartidoGuardado(id, Date.now())) {
-      setPantalla('partido');
+      navegar({ tipo: 'ir', pantalla: 'partido' });
     }
   };
 
   const terminarPartido = async () => {
     await finalizarPartido(Date.now());
-    setPantalla('configuracion');
+    navegar({ tipo: 'abrir-resumen-finalizado' });
   };
 
   const instalarApp = async () => {
@@ -328,7 +355,8 @@ export function App() {
   };
 
   const avisoDeVersion =
-    pantalla !== 'partido' && (hayActualizacion || errorActualizacion) ? (
+    (pantalla === 'configuracion' || pantalla === 'mis-partidos') &&
+    (hayActualizacion || errorActualizacion) ? (
       <AvisoActualizacion
         hayActualizacion={hayActualizacion}
         error={errorActualizacion}
@@ -343,7 +371,9 @@ export function App() {
         <PantallaConfiguracion
           onIniciar={comenzarPartido}
           onRetomar={retomarUltimoPartido}
-          onMisPartidos={() => setPantalla('mis-partidos')}
+          onMisPartidos={() =>
+            navegar({ tipo: 'ir', pantalla: 'mis-partidos' })
+          }
           mostrarBotonInstalar={!appInstalada && instalacionPendiente !== null}
           mostrarAyudaSafari={
             !appInstalada && instalacionPendiente === null && esSafariEnIOS()
@@ -362,8 +392,25 @@ export function App() {
       <>
         {avisoDeVersion}
         <PantallaMisPartidos
-          onVolver={() => setPantalla('configuracion')}
+          onVolver={() =>
+            navegar({ tipo: 'ir', pantalla: 'configuracion' })
+          }
           onRetomar={(id) => void retomarPartidoDeLista(id)}
+          onResumen={(documento) =>
+            navegar({ tipo: 'abrir-resumen-guardado', documento })
+          }
+        />
+      </>
+    );
+  }
+
+  if (pantalla === 'resumen') {
+    return (
+      <>
+        {avisoDeVersion}
+        <PantallaResumen
+          documento={navegacion.documentoResumen ?? undefined}
+          onVolver={() => navegar({ tipo: 'volver-resumen' })}
         />
       </>
     );
@@ -375,6 +422,7 @@ export function App() {
         onNuevoPartido={volverAConfiguracion}
         onFinalizarPartido={terminarPartido}
         onMisPartidos={abrirMisPartidos}
+        onResumen={() => navegar({ tipo: 'abrir-resumen-activo' })}
       />
       <CanchaZonas />
       <ColaPendientes />

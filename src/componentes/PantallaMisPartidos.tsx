@@ -14,6 +14,7 @@ import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 interface PantallaMisPartidosProps {
   onVolver: () => void;
   onRetomar: (id: string) => void;
+  onResumen: (documento: DocumentoPartidoV1) => void;
 }
 
 function descargarJson(nombre: string, contenido: string): void {
@@ -39,6 +40,7 @@ function generarIdCopia(_documento: DocumentoPartidoV1, intento: number): string
 export function PantallaMisPartidos({
   onVolver,
   onRetomar,
+  onResumen,
 }: PantallaMisPartidosProps) {
   const listarPartidos = useTiendaPartido((s) => s.listarPartidosGuardados);
   const eliminarPartido = useTiendaPartido((s) => s.eliminarPartidoGuardado);
@@ -326,6 +328,13 @@ export function PantallaMisPartidos({
                       Reabrir
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="btn-partido-secundario"
+                    onClick={() => onResumen(partido)}
+                  >
+                    Resumen
+                  </button>
                   <button
                     type="button"
                     className="btn-partido-secundario"

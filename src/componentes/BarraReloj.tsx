@@ -9,12 +9,14 @@ interface BarraRelojProps {
   onNuevoPartido: () => void | Promise<void>;
   onFinalizarPartido: () => void | Promise<void>;
   onMisPartidos: () => void | Promise<void>;
+  onResumen: () => void;
 }
 
 export function BarraReloj({
   onNuevoPartido,
   onFinalizarPartido,
   onMisPartidos,
+  onResumen,
 }: BarraRelojProps) {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
@@ -231,6 +233,13 @@ export function BarraReloj({
           onClick={() => void onMisPartidos()}
         >
           Mis partidos
+        </button>
+        <button
+          type="button"
+          className="btn-reloj btn-resumen"
+          onClick={onResumen}
+        >
+          Resumen
         </button>
         <button
           type="button"
