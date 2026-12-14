@@ -375,6 +375,7 @@ export function App() {
   const abrirEdicion = (
     documento: DocumentoPartidoV1,
     soloPendientes = false,
+    soloTirosIncompatibles = false,
   ) => {
     const estado = useTiendaPartido.getState();
     const esActivo =
@@ -384,6 +385,7 @@ export function App() {
         documento,
         soloPendientes,
         esActivo ? documento.id : null,
+        soloTirosIncompatibles,
       ),
     );
   };
@@ -434,6 +436,7 @@ export function App() {
         key={edicion.documento.id}
         documento={edicion.documento}
         soloPendientesInicial={edicion.soloPendientes}
+        soloTirosIncompatiblesInicial={edicion.soloTirosIncompatibles}
         esPartidoActivo={edicion.partidoActivoId === edicion.documento.id}
         repositorio={repositorioPartidosApp}
         alVolver={() => setEdicion(cerrarPantallaEdicion())}
@@ -493,10 +496,16 @@ export function App() {
         <PantallaResumen
           documento={navegacion.documentoResumen ?? undefined}
           onVolver={() => navegar({ tipo: 'volver-resumen' })}
-          onEditar={(soloPendientes) => {
+          onEditar={(soloPendientes, soloTirosIncompatibles) => {
             const documento =
               navegacion.documentoResumen ?? snapshotPartidoActual(Date.now());
-            if (documento) abrirEdicion(documento, soloPendientes);
+            if (documento) {
+              abrirEdicion(
+                documento,
+                soloPendientes,
+                soloTirosIncompatibles,
+              );
+            }
           }}
         />
       </>

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -13,6 +14,7 @@ import {
 } from '../dominio/configEventos.ts';
 import { crearEvento, type ActualizacionEvento } from '../dominio/eventos.ts';
 import { calcularResumenSegmento } from '../dominio/resumen.ts';
+import { tirosPorZona } from '../dominio/tiros.ts';
 import { duracionDePeriodoMs } from '../dominio/reloj.ts';
 import { quintetoEnPista } from '../dominio/pista.ts';
 import type {
@@ -67,6 +69,7 @@ import {
 interface PantallaEdicionProps {
   documento: DocumentoPartidoV1;
   soloPendientesInicial?: boolean;
+  soloTirosIncompatiblesInicial?: boolean;
   esPartidoActivo: boolean;
   repositorio: RepositorioPartidos;
   alVolver: () => void;
@@ -95,6 +98,7 @@ interface FiltrosPantalla {
   tipo?: TipoEvento;
   soloPendientes?: boolean;
   soloErroresConsistencia?: boolean;
+  soloTirosIncompatibles?: boolean;
 }
 
 const TIPOS_EVENTO = Object.keys(CONFIG_EVENTOS) as TipoEvento[];
@@ -196,6 +200,7 @@ function chipsFiltro(
   if (filtros.tipo) etiquetas.push(CONFIG_EVENTOS[filtros.tipo].etiqueta);
   if (filtros.soloPendientes) etiquetas.push('Solo pendientes');
   if (filtros.soloErroresConsistencia) etiquetas.push('Solo con errores');
+  if (filtros.soloTirosIncompatibles) etiquetas.push('Solo tiros con zona incompatible');
   return etiquetas;
 }
 
@@ -222,6 +227,7 @@ function describirJugadorEvento(
 export function PantallaEdicion({
   documento,
   soloPendientesInicial = false,
+  soloTirosIncompatiblesInicial = false,
   esPartidoActivo,
   repositorio,
   alVolver,
@@ -232,7 +238,12 @@ export function PantallaEdicion({
     iniciarSesion(documento),
   );
   const [filtros, setFiltros] = useState<FiltrosPantalla>(
-    soloPendientesInicial ? { soloPendientes: true } : {},
+    {
+      ...(soloPendientesInicial ? { soloPendientes: true } : {}),
+      ...(soloTirosIncompatiblesInicial
+        ? { soloTirosIncompatibles: true }
+        : {}),
+    },
   );
   const [formulario, setFormulario] = useState<BorradorEvento | null>(null);
   const [confirmarSalida, setConfirmarSalida] = useState(false);
@@ -277,10 +288,21 @@ export function PantallaEdicion({
     { length: ultimoPeriodo + 1 },
     (_, indice) => indice + 1,
   );
+  const tirosIncompatibles = useMemo(
+    () =>
+      new Set(
+        tirosPorZona(partido, sesion.eventosOrdenados).inconsistencias,
+      ),
+    [partido, sesion.eventosOrdenados],
+  );
+  const { soloTirosIncompatibles, ...filtrosEventos } = filtros;
   const eventosFiltrados = filtrarEventos(sesion.eventosOrdenados, {
-    ...filtros,
+    ...filtrosEventos,
     erroresConsistencia: sesion.erroresConsistencia,
-  } satisfies FiltrosEventos);
+  } satisfies FiltrosEventos).filter(
+    (evento) =>
+      !soloTirosIncompatibles || tirosIncompatibles.has(evento.id),
+  );
   const eventosConError = new Set(
     filtrarEventos(sesion.eventosOrdenados, {
       soloErroresConsistencia: true,
@@ -1293,6 +1315,19 @@ export function PantallaEdicion({
               }
             />
             Solo con errores
+          </label>
+          <label className="edicion-filtro-check">
+            <input
+              type="checkbox"
+              checked={filtros.soloTirosIncompatibles ?? false}
+              onChange={(evento) =>
+                cambiarFiltro(
+                  'soloTirosIncompatibles',
+                  evento.currentTarget.checked,
+                )
+              }
+            />
+            Solo tiros con zona incompatible
           </label>
           <button
             type="button"

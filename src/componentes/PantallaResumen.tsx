@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import {
   calcularResumenSegmento,
   listarSegmentosDisponibles,
   type EquipoResumenSegmento,
   type JugadorResumenSegmento,
-  type SegmentoResumen,
 } from '../dominio/resumen.ts';
 import {
   obtenerRestanteMs,
@@ -26,11 +25,19 @@ import {
   type ParcialResumen,
 } from '../util/resumen.ts';
 import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
+import { ResumenEquipos } from './ResumenEquipos.tsx';
+import { MapaTiros } from './MapaTiros.tsx';
+import { GraficosResumen } from './GraficosResumen.tsx';
+import {
+  ESTADO_PESTANAS_RESUMEN_INICIAL,
+  reducirPestanasResumen,
+  type PestanaResumen,
+} from '../util/pestanasResumen.ts';
 
 interface PantallaResumenProps {
   documento?: DocumentoPartidoV1;
   onVolver: () => void;
-  onEditar?: (soloPendientes: boolean) => void;
+  onEditar?: (soloPendientes: boolean, soloTirosIncompatibles?: boolean) => void;
 }
 
 interface ColumnaTabla {
@@ -118,12 +125,6 @@ const COLUMNAS: ColumnaTabla[] = [
     valor: (jugador) => `${formatearPorcentajeResumen(jugador.tsPorcentaje)}%`,
   },
 ];
-
-function claveSegmento(segmento: SegmentoResumen): string {
-  if (segmento.tipo === 'partido') return 'partido';
-  if (segmento.tipo === 'mitad') return `mitad-${segmento.mitad}`;
-  return `periodo-${segmento.periodo}`;
-}
 
 function descargarCSV(nombre: string, contenido: string): void {
   const archivo = new Blob([contenido], {
@@ -362,7 +363,11 @@ export function PantallaResumen({
   );
   const [ahora, setAhora] = useState(() => Date.now());
   const esEnVivo = !documento && partidoActivo;
-  const [segmentoElegido, setSegmentoElegido] = useState('partido');
+  const [pestanas, navegarPestanas] = useReducer(
+    reducirPestanasResumen,
+    ESTADO_PESTANAS_RESUMEN_INICIAL,
+  );
+  const { pestana, segmento: segmentoElegido } = pestanas;
   const [equipoMovil, setEquipoMovil] = useState<'local' | 'rival'>('local');
   const [avanzadas, setAvanzadas] = useState(false);
   const [columnaOrden, setColumnaOrden] =
@@ -373,11 +378,15 @@ export function PantallaResumen({
 
   const partido = documento?.partido ?? partidoTienda;
   const eventos = documento?.eventos ?? eventosTienda;
-  const reloj = documento
-    ? estadoRelojResumen(relojTienda, documento, ahora)
-    : esEnVivo
-      ? relojTienda
-      : estadoRelojResumen(relojTienda, undefined, ahora);
+  const reloj = useMemo(
+    () =>
+      documento
+        ? estadoRelojResumen(relojTienda, documento, ahora)
+        : esEnVivo
+          ? relojTienda
+          : estadoRelojResumen(relojTienda, undefined, ahora),
+    [documento, esEnVivo, relojTienda, ahora],
+  );
   const colores =
     documento?.metadataInterfaz.coloresEquipos ?? coloresTienda;
   const estadoFinalizado =
@@ -406,21 +415,61 @@ export function PantallaResumen({
     return () => window.removeEventListener('keydown', manejarEscape);
   }, [onVolver, textoManual]);
 
-  const segmentosDisponibles = listarSegmentosDisponibles(
-    partido,
-    eventos,
-    reloj,
+  const segmentosDisponibles = useMemo(
+    () => {
+      const segmentosMotor = listarSegmentosDisponibles(
+        partido,
+        eventos,
+        reloj,
+      );
+      const periodos = new Set<number>(
+        segmentosMotor.flatMap((opcion) =>
+          opcion.tipo === 'periodo' ? [opcion.periodo] : [],
+        ),
+      );
+      for (let periodo = 1; periodo <= partido.periodos; periodo += 1) {
+        periodos.add(periodo);
+      }
+      return [
+        { tipo: 'partido' as const },
+        ...(partido.periodos >= 2
+          ? [{ tipo: 'mitad' as const, mitad: 1 as const }]
+          : []),
+        ...(partido.periodos >= 4
+          ? [{ tipo: 'mitad' as const, mitad: 2 as const }]
+          : []),
+        ...[...periodos]
+          .sort((a, b) => a - b)
+          .map((periodo) => ({ tipo: 'periodo' as const, periodo })),
+      ];
+    },
+    [partido, eventos, reloj],
   );
   const segmento =
     segmentosDisponibles.find(
-      (opcion) => claveSegmento(opcion) === segmentoElegido,
+      (opcion) =>
+        opcion.tipo === 'partido'
+          ? segmentoElegido === 'partido'
+          : opcion.tipo === 'mitad'
+            ? segmentoElegido === `mitad-${opcion.mitad}`
+            : segmentoElegido === `periodo-${opcion.periodo}`,
     ) ?? { tipo: 'partido' as const };
-  const resumen = calcularResumenSegmento(
-    partido,
-    eventos,
-    segmento,
-    reloj,
-    ahora,
+  const resumen = useMemo(
+    () => calcularResumenSegmento(partido, eventos, segmento, reloj, ahora),
+    [partido, eventos, segmento, reloj, ahora],
+  );
+  const resumenCompleto = useMemo(
+    () =>
+      segmento.tipo === 'partido'
+        ? resumen
+        : calcularResumenSegmento(
+            partido,
+            eventos,
+            { tipo: 'partido' },
+            reloj,
+            ahora,
+          ),
+    [partido, eventos, reloj, ahora, resumen, segmento],
   );
   const local = partido.equipos[0];
   const rival = partido.equipos[1];
@@ -430,25 +479,27 @@ export function PantallaResumen({
     .filter((evento) => evento.partidoId === partido.id)
     .map((evento) => evento.periodo);
   const periodoMaximo = Math.max(
-    estadoFinalizado ? partido.periodos : reloj.periodo,
+    partido.periodos,
+    reloj.periodo,
     ...periodosConEventos,
   );
-  const parciales: ParcialResumen[] = Array.from(
-    { length: periodoMaximo },
-    (_, indice) => {
-      const periodo = indice + 1;
-      const resumenPeriodo = calcularResumenSegmento(
-        partido,
-        eventos,
-        { tipo: 'periodo', periodo },
-        reloj,
-        ahora,
-      );
-      return {
-        etiqueta: etiquetaPeriodo(periodo, reloj.config.periodosRegulares),
-        marcador: resumenPeriodo.marcador,
-      };
-    },
+  const parciales: ParcialResumen[] = useMemo(
+    () =>
+      Array.from({ length: periodoMaximo }, (_, indice) => {
+        const periodo = indice + 1;
+        const resumenPeriodo = calcularResumenSegmento(
+          partido,
+          eventos,
+          { tipo: 'periodo', periodo },
+          reloj,
+          ahora,
+        );
+        return {
+          etiqueta: etiquetaPeriodo(periodo, reloj.config.periodosRegulares),
+          marcador: resumenPeriodo.marcador,
+        };
+      }),
+    [partido, eventos, reloj, ahora, periodoMaximo],
   );
   const resumenTexto = crearTextoResumen(resumen, parciales, etiqueta);
   const nombreArchivo = nombreArchivoResumen(
@@ -551,20 +602,24 @@ export function PantallaResumen({
               Editar eventos
             </button>
           )}
-          <button
-            type="button"
-            className="resumen-btn"
-            onClick={exportarVisible}
-          >
-            Exportar CSV
-          </button>
-          <button
-            type="button"
-            className="resumen-btn"
-            onClick={exportarCompleto}
-          >
-            Exportar CSV completo
-          </button>
+          {pestana === 'jugadores' && (
+            <>
+              <button
+                type="button"
+                className="resumen-btn"
+                onClick={exportarVisible}
+              >
+                Exportar CSV
+              </button>
+              <button
+                type="button"
+                className="resumen-btn"
+                onClick={exportarCompleto}
+              >
+                Exportar CSV completo
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="resumen-btn"
@@ -661,14 +716,21 @@ export function PantallaResumen({
 
       <nav className="resumen-segmentos resumen-controles" aria-label="Segmento">
         {segmentosDisponibles.map((opcion) => {
-          const clave = claveSegmento(opcion);
+          const clave =
+            opcion.tipo === 'partido'
+              ? 'partido'
+              : opcion.tipo === 'mitad'
+                ? `mitad-${opcion.mitad}`
+                : `periodo-${opcion.periodo}`;
           return (
             <button
               type="button"
               key={clave}
               className={`resumen-btn ${clave === segmentoElegido ? 'activo' : ''}`}
               aria-pressed={clave === segmentoElegido}
-              onClick={() => setSegmentoElegido(clave)}
+              onClick={() =>
+                navegarPestanas({ tipo: 'segmento', segmento: opcion })
+              }
             >
               {etiquetaSegmentoResumen(opcion, partido.periodos)}
             </button>
@@ -676,61 +738,127 @@ export function PantallaResumen({
         })}
       </nav>
 
-      <div className="resumen-tabla-controles resumen-controles">
-        <label className="resumen-switch">
-          <input
-            type="checkbox"
-            checked={avanzadas}
-            onChange={(evento) => setAvanzadas(evento.currentTarget.checked)}
-          />
-          Avanzadas
-        </label>
-      </div>
-
-      <nav className="resumen-pestanas-movil resumen-controles" aria-label="Equipo">
-        <button
-          type="button"
-          className={`resumen-btn ${equipoMovil === 'local' ? 'activo' : ''}`}
-          aria-pressed={equipoMovil === 'local'}
-          onClick={() => setEquipoMovil('local')}
-        >
-          Local
-        </button>
-        <button
-          type="button"
-          className={`resumen-btn ${equipoMovil === 'rival' ? 'activo' : ''}`}
-          aria-pressed={equipoMovil === 'rival'}
-          onClick={() => setEquipoMovil('rival')}
-        >
-          Rival
-        </button>
+      <nav className="resumen-pestanas resumen-controles" aria-label="Pestañas del resumen">
+        {(
+          [
+            ['equipos', 'Equipos'],
+            ['jugadores', 'Jugadores'],
+            ['mapa', 'Mapa de tiros'],
+            ['graficos', 'Gráficos'],
+          ] as const satisfies readonly [PestanaResumen, string][]
+        ).map(([id, texto]) => (
+          <button
+            type="button"
+            key={id}
+            className={`resumen-btn ${pestana === id ? 'activo' : ''}`}
+            aria-pressed={pestana === id}
+            onClick={() => navegarPestanas({ tipo: 'pestana', pestana: id })}
+          >
+            {texto}
+          </button>
+        ))}
       </nav>
 
-      <section className="resumen-equipos" aria-label="Box score">
-        {equiposResumen.map((equipo, indice) => {
-          const esLocal = indice === 0;
-          const jugadores = resumen.jugadores.filter(
-            (jugador) => jugador.equipoId === equipo.equipoId,
-          );
-          return (
-            <article
-              className={`resumen-equipo-panel ${esLocal ? 'resumen-panel-local' : 'resumen-panel-rival'} ${equipoMovil === (esLocal ? 'local' : 'rival') ? 'seleccionado-movil' : ''}`}
-              key={equipo.equipoId}
-              style={{ borderTopColor: colores[equipo.equipoId] ?? '#64748b' }}
-            >
-              <h2>{equipo.nombre}</h2>
-              <TablaEquipo
-                equipo={equipo}
-                jugadores={jugadores}
-                avanzadas={avanzadas}
-                columnaOrden={columnaOrden}
-                direccion={direccionOrden}
-                onOrdenar={onOrdenar}
+      {pestana === 'equipos' && (
+        <ResumenEquipos
+          resumen={resumen}
+          resumenCompleto={resumenCompleto}
+          parciales={parciales}
+          colores={colores}
+          nombreArchivo={nombreArchivo}
+        />
+      )}
+
+      {pestana === 'jugadores' && (
+        <section className="resumen-tab-pane">
+          <div className="resumen-tabla-controles resumen-controles">
+            <label className="resumen-switch">
+              <input
+                type="checkbox"
+                checked={avanzadas}
+                onChange={(evento) => setAvanzadas(evento.currentTarget.checked)}
               />
-            </article>
-          );
-        })}
-      </section>
+              Avanzadas
+            </label>
+          </div>
+
+          <nav className="resumen-pestanas-movil resumen-controles" aria-label="Equipo">
+            <button
+              type="button"
+              className={`resumen-btn ${equipoMovil === 'local' ? 'activo' : ''}`}
+              aria-pressed={equipoMovil === 'local'}
+              onClick={() => setEquipoMovil('local')}
+            >
+              Local
+            </button>
+            <button
+              type="button"
+              className={`resumen-btn ${equipoMovil === 'rival' ? 'activo' : ''}`}
+              aria-pressed={equipoMovil === 'rival'}
+              onClick={() => setEquipoMovil('rival')}
+            >
+              Rival
+            </button>
+          </nav>
+
+          <section className="resumen-equipos" aria-label="Box score">
+            {equiposResumen.map((equipo, indice) => {
+              const esLocal = indice === 0;
+              const jugadores = resumen.jugadores.filter(
+                (jugador) => jugador.equipoId === equipo.equipoId,
+              );
+              return (
+                <article
+                  className={`resumen-equipo-panel ${esLocal ? 'resumen-panel-local' : 'resumen-panel-rival'} ${equipoMovil === (esLocal ? 'local' : 'rival') ? 'seleccionado-movil' : ''}`}
+                  key={equipo.equipoId}
+                  style={{ borderTopColor: colores[equipo.equipoId] ?? '#64748b' }}
+                >
+                  <h2>{equipo.nombre}</h2>
+                  <TablaEquipo
+                    equipo={equipo}
+                    jugadores={jugadores}
+                    avanzadas={avanzadas}
+                    columnaOrden={columnaOrden}
+                    direccion={direccionOrden}
+                    onOrdenar={onOrdenar}
+                  />
+                </article>
+              );
+            })}
+          </section>
+        </section>
+      )}
+
+      {pestana === 'mapa' && (
+        <MapaTiros
+          partido={partido}
+          eventos={eventos}
+          segmento={segmento}
+          reloj={reloj}
+          ahora={ahora}
+          colores={colores}
+          etiquetaSegmento={etiqueta}
+          nombreArchivoBase={nombreArchivo.replace(/\.csv$/, '')}
+          onRevisarIncompatibles={
+            onEditar ? () => onEditar(false, true) : undefined
+          }
+        />
+      )}
+
+      {pestana === 'graficos' && (
+        <GraficosResumen
+          partido={partido}
+          eventos={eventos}
+          reloj={{ ...reloj, ahora }}
+          segmento={segmento}
+          parciales={parciales}
+          equipos={resumen.equipos}
+          jugadores={resumen.jugadores}
+          colores={colores}
+          periodosRegulares={reloj.config.periodosRegulares}
+          nombreArchivoBase={nombreArchivo.replace(/\.csv$/, '')}
+        />
+      )}
 
       {textoManual !== null && (
         <div className="resumen-dialogo-fondo">
