@@ -1,14 +1,77 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from './datosPrueba.ts';
 import { BarraReloj } from './componentes/BarraReloj.tsx';
 import { CanchaZonas } from './componentes/CanchaZonas.tsx';
 import { ColaPendientes } from './componentes/ColaPendientes.tsx';
 import { HistorialEventos } from './componentes/HistorialEventos.tsx';
 import { PantallaConfiguracion } from './componentes/PantallaConfiguracion.tsx';
+import { PantallaMisPartidos } from './componentes/PantallaMisPartidos.tsx';
 import { TablaJugadores } from './componentes/TablaJugadores.tsx';
 import { VentanitaSeguimiento } from './componentes/VentanitaSeguimiento.tsx';
 import { useTiendaPartido } from './estado/tiendaPartido.ts';
+import { solicitarAlmacenamientoPersistente } from './pwa/almacenamientoPersistente.ts';
+import { prepararActualizaciones } from './pwa/actualizaciones.ts';
+import {
+  mantenerPantallaEncendida,
+  type APIWakeLock,
+} from './pwa/wakeLock.ts';
 import type { ConfiguracionPartido } from './util/configuracionPartido.ts';
+
+interface EventoAntesDeInstalar extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+interface NavegadorInstalacion extends Navigator {
+  standalone?: boolean;
+}
+
+function appYaInstalada(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+  const navegador = navigator as NavegadorInstalacion;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    navegador.standalone === true
+  );
+}
+
+function esSafariEnIOS(): boolean {
+  const agente = navigator.userAgent;
+  const dispositivoIOS =
+    /iPad|iPhone|iPod/i.test(agente) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return (
+    dispositivoIOS &&
+    /Safari/i.test(agente) &&
+    !/(CriOS|FxiOS|EdgiOS|OPiOS)/i.test(agente)
+  );
+}
+
+interface AvisoActualizacionProps {
+  hayActualizacion: boolean;
+  error: string | null;
+  alActualizar: () => void;
+}
+
+function AvisoActualizacion({
+  hayActualizacion,
+  error,
+  alActualizar,
+}: AvisoActualizacionProps) {
+  if (!hayActualizacion && !error) return null;
+  return (
+    <aside className="aviso-version-pwa" role={error ? 'alert' : 'status'}>
+      <span>{error ?? 'Hay una versión nueva.'}</span>
+      {hayActualizacion && (
+        <button type="button" onClick={alActualizar}>
+          Actualizar ahora
+        </button>
+      )}
+    </aside>
+  );
+}
 
 function esElementoDeTexto(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -22,14 +85,30 @@ function esElementoDeTexto(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const [pantalla, setPantalla] = useState<'configuracion' | 'partido'>(
-    'configuracion',
+  const [pantalla, setPantalla] = useState<
+    'configuracion' | 'partido' | 'mis-partidos'
+  >('configuracion');
+  const [instalacionPendiente, setInstalacionPendiente] =
+    useState<EventoAntesDeInstalar | null>(null);
+  const [appInstalada, setAppInstalada] = useState(appYaInstalada);
+  const [errorInstalacion, setErrorInstalacion] = useState<string | null>(null);
+  const [avisoAlmacenamiento, setAvisoAlmacenamiento] = useState<string | null>(
+    null,
   );
+  const [hayActualizacion, setHayActualizacion] = useState(false);
+  const [errorActualizacion, setErrorActualizacion] = useState<string | null>(
+    null,
+  );
+  const actualizarServiceWorker = useRef<(() => Promise<void>) | null>(null);
+  const registroIniciado = useRef(false);
   const iniciarPartido = useTiendaPartido((s) => s.iniciarPartido);
   const cargarUltimoPartidoEnJuego = useTiendaPartido(
     (s) => s.cargarUltimoPartidoEnJuego,
   );
   const retomarPartido = useTiendaPartido((s) => s.retomarPartido);
+  const retomarPartidoGuardado = useTiendaPartido(
+    (s) => s.retomarPartidoGuardado,
+  );
   const guardarAhora = useTiendaPartido((s) => s.guardarAhora);
   const finalizarPartido = useTiendaPartido((s) => s.finalizarPartido);
   const partidoActivo = useTiendaPartido((s) => s.partidoActivo);
@@ -42,6 +121,73 @@ export function App() {
   useEffect(() => {
     void cargarUltimoPartidoEnJuego();
   }, [cargarUltimoPartidoEnJuego]);
+
+  useEffect(() => {
+    void solicitarAlmacenamientoPersistente().then((resultado) => {
+      if (resultado !== 'aceptado') {
+        setAvisoAlmacenamiento(
+          'No se pudo garantizar el almacenamiento persistente. Exportá respaldos con frecuencia desde Mis partidos.',
+        );
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const antesDeInstalar = (evento: Event) => {
+      evento.preventDefault();
+      setInstalacionPendiente(evento as EventoAntesDeInstalar);
+    };
+    const instalada = () => {
+      setAppInstalada(true);
+      setInstalacionPendiente(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', antesDeInstalar);
+    window.addEventListener('appinstalled', instalada);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', antesDeInstalar);
+      window.removeEventListener('appinstalled', instalada);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (registroIniciado.current) return;
+    registroIniciado.current = true;
+
+    void prepararActualizaciones({
+      nuevaVersion: () => setHayActualizacion(true),
+      error: (error) =>
+        setErrorActualizacion(
+          `No se pudo comprobar si hay actualizaciones: ${String(error)}`,
+        ),
+    })
+      .then((actualizar) => {
+        actualizarServiceWorker.current = actualizar;
+      })
+      .catch((error: unknown) => {
+        setErrorActualizacion(
+          `No se pudo registrar el servicio sin conexión: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+  }, []);
+
+  useEffect(() => {
+    if (pantalla !== 'partido') return;
+    const navegador = navigator as Navigator & { wakeLock?: APIWakeLock };
+    return mantenerPantallaEncendida(document, navegador.wakeLock);
+  }, [pantalla]);
+
+  useEffect(() => {
+    if (pantalla !== 'partido') return;
+    document.documentElement.classList.add('partido-activo');
+    document.body.classList.add('partido-activo');
+    return () => {
+      document.documentElement.classList.remove('partido-activo');
+      document.body.classList.remove('partido-activo');
+    };
+  }, [pantalla]);
 
   useEffect(() => {
     if (pantalla !== 'partido' || !partidoActivo) return;
@@ -126,7 +272,7 @@ export function App() {
     setPantalla('partido');
   };
 
-  const retomarPartidoGuardado = () => {
+  const retomarUltimoPartido = () => {
     if (retomarPartido(Date.now())) setPantalla('partido');
   };
 
@@ -135,17 +281,91 @@ export function App() {
     setPantalla('configuracion');
   };
 
+  const abrirMisPartidos = async () => {
+    if (pantalla === 'partido') await guardarAhora(Date.now());
+    setPantalla('mis-partidos');
+  };
+
+  const retomarPartidoDeLista = async (id: string) => {
+    if (await retomarPartidoGuardado(id, Date.now())) {
+      setPantalla('partido');
+    }
+  };
+
   const terminarPartido = async () => {
     await finalizarPartido(Date.now());
     setPantalla('configuracion');
   };
 
+  const instalarApp = async () => {
+    if (!instalacionPendiente) return;
+    try {
+      await instalacionPendiente.prompt();
+      const resultado = await instalacionPendiente.userChoice;
+      if (resultado.outcome === 'accepted') setAppInstalada(true);
+      setInstalacionPendiente(null);
+      setErrorInstalacion(null);
+    } catch (error) {
+      setErrorInstalacion(
+        `No se pudo iniciar la instalación: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  };
+
+  const actualizarApp = () => {
+    const actualizar = actualizarServiceWorker.current;
+    if (!actualizar) return;
+    setErrorActualizacion(null);
+    void actualizar().catch((error: unknown) => {
+      setErrorActualizacion(
+        `No se pudo actualizar la app: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  };
+
+  const avisoDeVersion =
+    pantalla !== 'partido' && (hayActualizacion || errorActualizacion) ? (
+      <AvisoActualizacion
+        hayActualizacion={hayActualizacion}
+        error={errorActualizacion}
+        alActualizar={actualizarApp}
+      />
+    ) : null;
+
   if (pantalla === 'configuracion') {
     return (
-      <PantallaConfiguracion
-        onIniciar={comenzarPartido}
-        onRetomar={retomarPartidoGuardado}
-      />
+      <>
+        {avisoDeVersion}
+        <PantallaConfiguracion
+          onIniciar={comenzarPartido}
+          onRetomar={retomarUltimoPartido}
+          onMisPartidos={() => setPantalla('mis-partidos')}
+          mostrarBotonInstalar={!appInstalada && instalacionPendiente !== null}
+          mostrarAyudaSafari={
+            !appInstalada && instalacionPendiente === null && esSafariEnIOS()
+          }
+          onInstalar={() => void instalarApp()}
+          errorInstalacion={errorInstalacion}
+          avisoAlmacenamiento={avisoAlmacenamiento}
+          cerrarAvisoAlmacenamiento={() => setAvisoAlmacenamiento(null)}
+        />
+      </>
+    );
+  }
+
+  if (pantalla === 'mis-partidos') {
+    return (
+      <>
+        {avisoDeVersion}
+        <PantallaMisPartidos
+          onVolver={() => setPantalla('configuracion')}
+          onRetomar={(id) => void retomarPartidoDeLista(id)}
+        />
+      </>
     );
   }
 
@@ -154,6 +374,7 @@ export function App() {
       <BarraReloj
         onNuevoPartido={volverAConfiguracion}
         onFinalizarPartido={terminarPartido}
+        onMisPartidos={abrirMisPartidos}
       />
       <CanchaZonas />
       <ColaPendientes />

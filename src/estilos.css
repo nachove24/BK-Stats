@@ -2022,8 +2022,362 @@ button:disabled {
     padding: 8px 0;
     background: #f1f5f9;
   }
+}
+
+.acciones-cabecera-configuracion,
+.mis-partidos-acciones-globales {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-mis-partidos,
+.btn-volver,
+.btn-archivo,
+.btn-partido-primario,
+.btn-partido-secundario,
+.btn-partido-peligro {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.btn-mis-partidos,
+.btn-volver,
+.btn-archivo,
+.btn-partido-secundario {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.configuracion-cabecera .btn-mis-partidos {
+  border-color: #475569;
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.mis-partidos-contenedor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 1120px);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px;
+  color: #0f172a;
+}
+
+.mis-partidos-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.mis-partidos-cabecera h1 {
+  margin: 4px 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.mis-partidos-cabecera p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.mis-partidos-acciones-globales .btn-volver,
+.mis-partidos-acciones-globales .btn-archivo {
+  border-color: #64748b;
+  background: #334155;
+  color: #fff;
+}
+
+.selector-archivo-respaldo {
+  display: none;
+}
+
+.lista-partidos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.partido-guardado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.partido-guardado-info {
+  min-width: 0;
+}
+
+.partido-guardado-equipos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.partido-guardado-equipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.partido-guardado-equipo i {
+  width: 10px;
+  height: 28px;
+  border-radius: 5px;
+}
+
+.partido-guardado-equipo strong {
+  margin-left: 2px;
+  font-size: 1.2rem;
+}
+
+.partido-guardado-meta {
+  margin: 7px 0 0;
+  color: #475569;
+  font-size: 0.85rem;
+}
+
+.partido-guardado-acciones {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.btn-partido-primario {
+  border-color: #15803d;
+  background: #15803d;
+  color: #fff;
+}
+
+.btn-partido-peligro {
+  border-color: #fecaca;
+  background: #fff1f2;
+  color: #991b1b;
+}
+
+.partidos-vacio,
+.aviso-partidos {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+}
+
+.aviso-partidos:not(.aviso-partidos-exito) {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+  white-space: pre-line;
+}
+
+.aviso-partidos-exito {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.fondo-dialogo-partidos {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.dialogo-duplicado {
+  width: min(100%, 460px);
+  padding: 22px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.3);
+}
+
+.dialogo-duplicado h2 {
+  margin: 0 0 8px;
+}
+
+.dialogo-duplicado p {
+  color: #475569;
+}
+
+.dialogo-duplicado-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.btn-partido-primario:disabled,
+.btn-partido-secundario:disabled,
+.btn-partido-peligro:disabled,
+.btn-archivo:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 760px) {
+  .configuracion-cabecera {
+    align-items: flex-start;
+  }
+
+  .acciones-cabecera-configuracion {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .mis-partidos-contenedor {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .mis-partidos-cabecera {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .mis-partidos-acciones-globales {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .partido-guardado {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .partido-guardado-acciones {
+    justify-content: stretch;
+  }
+
+  .partido-guardado-acciones button {
+    flex: 1 1 100px;
+  }
 
   .btn-empezar-partido {
     width: 100%;
+  }
+}
+
+.aviso-version-pwa {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: min(calc(100% - 24px), 1120px);
+  margin: 10px auto 0;
+  padding: 8px 12px;
+  border: 1px solid #93c5fd;
+  border-radius: 9px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.aviso-version-pwa button,
+.btn-instalar-app,
+.aviso-almacenamiento-pwa button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  background: #1d4ed8;
+  color: #fff;
+  font-weight: 800;
+}
+
+.btn-instalar-app {
+  border-color: #15803d;
+  background: #15803d;
+}
+
+.aviso-almacenamiento-pwa,
+.ayuda-instalar-safari {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #fcd34d;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.aviso-almacenamiento-pwa button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  border-color: #b45309;
+  background: #b45309;
+}
+
+.ayuda-instalar-safari {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.indicador-sin-conexion {
+  padding: 5px 8px;
+  border: 1px solid #fca5a5;
+  border-radius: 999px;
+  background: #7f1d1d;
+  color: #fee2e2;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+html.partido-activo,
+body.partido-activo,
+.app-contenedor {
+  overscroll-behavior: none;
+}
+
+.app-contenedor button,
+.app-contenedor .fila-jugador,
+.app-contenedor .jugador-info {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+@media (max-width: 760px) {
+  .aviso-version-pwa,
+  .aviso-almacenamiento-pwa {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

@@ -39,6 +39,12 @@ import {
   type EstadoDocumentoPartido,
   type RepositorioPartidos,
 } from '../persistencia/RepositorioPartidos.ts';
+import {
+  ejecutarImportacionPartidos,
+  ordenarPartidos,
+  type DecisionDuplicado,
+  type ResultadoImportacion,
+} from '../persistencia/respaldoPartidos.ts';
 
 const DEMORA_GUARDADO_MS = 300;
 const AVISO_SOLO_MEMORIA =
@@ -121,6 +127,20 @@ export interface EstadoTiendaPartido {
   retomarPartido: (ahora: number) => boolean;
   guardarAhora: (ahora: number) => Promise<void>;
   finalizarPartido: (ahora: number) => Promise<void>;
+  listarPartidosGuardados: () => Promise<DocumentoPartidoV1[]>;
+  eliminarPartidoGuardado: (id: string) => Promise<void>;
+  reabrirPartidoGuardado: (id: string, ahora: number) => Promise<void>;
+  retomarPartidoGuardado: (id: string, ahora: number) => Promise<boolean>;
+  importarPartidosGuardados: (
+    documentos: readonly DocumentoPartidoV1[],
+    resolverDuplicado: (
+      documento: DocumentoPartidoV1,
+    ) => Promise<DecisionDuplicado>,
+    generarIdCopia: (
+      documento: DocumentoPartidoV1,
+      intento: number,
+    ) => string,
+  ) => Promise<ResultadoImportacion>;
   alternarReloj: (ahora: number) => void;
   iniciarReloj: (ahora: number) => void;
   pausarReloj: (ahora: number) => void;
@@ -312,6 +332,60 @@ export function crearTiendaPartido(
         avisoRelojRetomado: false,
       });
       await get().cargarUltimoPartidoEnJuego();
+    },
+
+    listarPartidosGuardados: async () => {
+      const documentos = (await repositorio.listar()).map(migrar);
+      return ordenarPartidos(documentos);
+    },
+
+    eliminarPartidoGuardado: async (id) => {
+      await repositorio.eliminar(id);
+      if (get().ultimoPartidoEnJuego?.id === id) {
+        await get().cargarUltimoPartidoEnJuego();
+      }
+    },
+
+    reabrirPartidoGuardado: async (id, ahora) => {
+      const guardado = await repositorio.obtener(id);
+      if (!guardado) throw new Error('No se encontró el partido guardado.');
+      const documento = migrar(guardado);
+      await repositorio.guardar({
+        ...documento,
+        actualizadoEn: ahora,
+        estado: 'en_juego',
+        reloj: { ...documento.reloj, estabaCorriendo: false },
+      });
+      await get().cargarUltimoPartidoEnJuego();
+    },
+
+    retomarPartidoGuardado: async (id, ahora) => {
+      try {
+        const guardado = await repositorio.obtener(id);
+        if (!guardado) throw new Error('No se encontró el partido guardado.');
+        set({ ultimoPartidoEnJuego: migrar(guardado) });
+        return get().retomarPartido(ahora);
+      } catch (error) {
+        set({
+          persistenciaError: `No se pudo retomar el partido: ${describirError(error)}`,
+        });
+        return false;
+      }
+    },
+
+    importarPartidosGuardados: async (
+      documentos,
+      resolverDuplicado,
+      generarIdCopia,
+    ) => {
+      const resultado = await ejecutarImportacionPartidos(
+        documentos,
+        repositorio,
+        resolverDuplicado,
+        generarIdCopia,
+      );
+      await get().cargarUltimoPartidoEnJuego();
+      return resultado;
     },
 
     alternarReloj: (ahora) =>

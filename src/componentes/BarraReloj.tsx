@@ -8,11 +8,13 @@ import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 interface BarraRelojProps {
   onNuevoPartido: () => void | Promise<void>;
   onFinalizarPartido: () => void | Promise<void>;
+  onMisPartidos: () => void | Promise<void>;
 }
 
 export function BarraReloj({
   onNuevoPartido,
   onFinalizarPartido,
+  onMisPartidos,
 }: BarraRelojProps) {
   const partido = useTiendaPartido((s) => s.partido);
   const eventos = useTiendaPartido((s) => s.eventos);
@@ -36,6 +38,18 @@ export function BarraReloj({
   );
 
   const [ahora, setAhora] = useState(() => Date.now());
+  const [conectado, setConectado] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    const alConectar = () => setConectado(true);
+    const alDesconectar = () => setConectado(false);
+    window.addEventListener('online', alConectar);
+    window.addEventListener('offline', alDesconectar);
+    return () => {
+      window.removeEventListener('online', alConectar);
+      window.removeEventListener('offline', alDesconectar);
+    };
+  }, []);
 
   useEffect(() => {
     setAhora(Date.now());
@@ -134,6 +148,11 @@ export function BarraReloj({
       </div>
 
       <div className="controles-reloj">
+        {!conectado && (
+          <span className="indicador-sin-conexion" role="status">
+            Sin conexión
+          </span>
+        )}
         <button
           type="button"
           className={`btn-reloj btn-modo ${modoSoloMiEquipo ? 'activo' : ''}`}
@@ -205,6 +224,13 @@ export function BarraReloj({
           onClick={solicitarNuevoPartido}
         >
           Nuevo partido
+        </button>
+        <button
+          type="button"
+          className="btn-reloj btn-mis-partidos"
+          onClick={() => void onMisPartidos()}
+        >
+          Mis partidos
         </button>
         <button
           type="button"

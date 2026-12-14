@@ -20,6 +20,13 @@ import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 interface PantallaConfiguracionProps {
   onIniciar: (configuracion: ConfiguracionPartido, ahora: number) => void;
   onRetomar: () => void;
+  onMisPartidos: () => void;
+  mostrarBotonInstalar: boolean;
+  mostrarAyudaSafari: boolean;
+  onInstalar: () => void;
+  errorInstalacion: string | null;
+  avisoAlmacenamiento: string | null;
+  cerrarAvisoAlmacenamiento: () => void;
 }
 
 const INDICES_EQUIPO = [0, 1] as const;
@@ -27,6 +34,13 @@ const INDICES_EQUIPO = [0, 1] as const;
 export function PantallaConfiguracion({
   onIniciar,
   onRetomar,
+  onMisPartidos,
+  mostrarBotonInstalar,
+  mostrarAyudaSafari,
+  onInstalar,
+  errorInstalacion,
+  avisoAlmacenamiento,
+  cerrarAvisoAlmacenamiento,
 }: PantallaConfiguracionProps) {
   const [configuracion, setConfiguracion] = useState(crearConfiguracionVacia);
   const [intentoIniciar, setIntentoIniciar] = useState(false);
@@ -164,13 +178,27 @@ export function PantallaConfiguracion({
           <h1>Nuevo partido</h1>
           <p>Configurá equipos, planteles, quintetos y reloj antes de empezar.</p>
         </div>
-        <button
-          type="button"
-          className="btn-cargar-ejemplo"
-          onClick={cargarEjemplo}
-        >
-          Cargar ejemplo
-        </button>
+        <div className="acciones-cabecera-configuracion">
+          <button type="button" className="btn-mis-partidos" onClick={onMisPartidos}>
+            Mis partidos
+          </button>
+          {mostrarBotonInstalar && (
+            <button
+              type="button"
+              className="btn-instalar-app"
+              onClick={onInstalar}
+            >
+              Instalar app
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-cargar-ejemplo"
+            onClick={cargarEjemplo}
+          >
+            Cargar ejemplo
+          </button>
+        </div>
       </header>
 
       {persistenciaError && (
@@ -181,6 +209,28 @@ export function PantallaConfiguracion({
       {!persistenciaError && persistenciaAviso && (
         <p className="aviso-persistencia" role="status">
           {persistenciaAviso}
+        </p>
+      )}
+      {avisoAlmacenamiento && (
+        <p className="aviso-almacenamiento-pwa" role="status">
+          <span>{avisoAlmacenamiento}</span>
+          <button
+            type="button"
+            aria-label="Cerrar aviso de almacenamiento"
+            onClick={cerrarAvisoAlmacenamiento}
+          >
+            Cerrar
+          </button>
+        </p>
+      )}
+      {mostrarAyudaSafari && (
+        <p className="ayuda-instalar-safari" role="note">
+          Para instalar: Compartir y luego Agregar a pantalla de inicio.
+        </p>
+      )}
+      {errorInstalacion && (
+        <p className="aviso-persistencia error-persistencia" role="alert">
+          {errorInstalacion}
         </p>
       )}
       {!persistenciaInicializada && (
