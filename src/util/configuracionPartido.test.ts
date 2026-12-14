@@ -74,22 +74,38 @@ describe('validarConfiguracionPartido', () => {
     );
   });
 
-  it('rechaza planteles con menos de cinco o más de quince jugadores', () => {
-    const pocos = crearConfiguracionValida();
-    pocos.equipos[0].jugadores.pop();
-    expect(contieneError(pocos, 'equipos.0.jugadores')).toBe(true);
+  it('permite planteles 3-20, pero exige cinco titulares para iniciar', () => {
+    for (const cantidad of [3, 4, 5, 20]) {
+      const configuracion = crearConfiguracionValida();
+      configuracion.equipos[0].jugadores = Array.from(
+        { length: cantidad },
+        (_, indice) => ({
+          id: `local-${indice + 1}`,
+          numero: String(indice + 1),
+          nombre: `Jugador ${indice + 1}`,
+          inicial: indice < 5,
+        }),
+      );
+      expect(contieneError(configuracion, 'equipos.0.jugadores')).toBe(false);
+      expect(contieneError(configuracion, 'equipos.0.quintetoInicial')).toBe(
+        cantidad < 5,
+      );
+    }
 
-    const muchos = crearConfiguracionValida();
-    for (let indice = 5; indice < 16; indice += 1) {
-      muchos.equipos[0].jugadores.push({
+    const dos = crearConfiguracionValida();
+    dos.equipos[0].jugadores.splice(2);
+    expect(contieneError(dos, 'equipos.0.jugadores')).toBe(true);
+
+    const veintiuno = crearConfiguracionValida();
+    for (let indice = 5; indice < 21; indice += 1) {
+      veintiuno.equipos[0].jugadores.push({
         id: `local-${indice + 1}`,
         numero: String(indice + 1),
         nombre: `Jugador ${indice + 1}`,
         inicial: false,
       });
     }
-    expect(muchos.equipos[0].jugadores).toHaveLength(16);
-    expect(contieneError(muchos, 'equipos.0.jugadores')).toBe(true);
+    expect(contieneError(veintiuno, 'equipos.0.jugadores')).toBe(true);
   });
 
   it('requiere exactamente cinco titulares por equipo', () => {

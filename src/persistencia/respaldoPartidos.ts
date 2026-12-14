@@ -37,6 +37,7 @@ function fallar(mensaje: string): never {
 function validarEquipoYJugadores(partido: Record<string, unknown>): {
   partido: Partido;
   equipoIds: Set<string>;
+  jugadorIds: Set<string>;
 } {
   if (!esTexto(partido.id)) fallar('Falta el identificador del partido.');
   if (!Array.isArray(partido.equipos) || partido.equipos.length !== 2) {
@@ -57,18 +58,34 @@ function validarEquipoYJugadores(partido: Record<string, unknown>): {
     equipoIds.add(equipo.id);
   }
 
+  const jugadorIds = new Set<string>();
+  const numerosPorEquipo = new Map<string, Set<number>>();
   for (const jugador of partido.jugadores) {
     if (
       !esObjeto(jugador) ||
       !esTexto(jugador.id) ||
       !esTexto(jugador.nombre) ||
       typeof jugador.numero !== 'number' ||
-      !Number.isFinite(jugador.numero) ||
+      !Number.isInteger(jugador.numero) ||
+      jugador.numero < 0 ||
+      jugador.numero > 99 ||
       !esTexto(jugador.equipoId) ||
       !equipoIds.has(jugador.equipoId)
     ) {
       fallar('Hay un jugador con campos inválidos o equipo inexistente.');
     }
+    if (jugadorIds.has(jugador.id)) {
+      fallar(`El identificador de jugador ${jugador.id} está repetido.`);
+    }
+    const numeros = numerosPorEquipo.get(jugador.equipoId) ?? new Set<number>();
+    if (numeros.has(jugador.numero)) {
+      fallar(
+        `El número ${jugador.numero} está repetido en el equipo ${jugador.equipoId}.`,
+      );
+    }
+    jugadorIds.add(jugador.id);
+    numeros.add(jugador.numero);
+    numerosPorEquipo.set(jugador.equipoId, numeros);
   }
 
   if (
@@ -93,6 +110,7 @@ function validarEquipoYJugadores(partido: Record<string, unknown>): {
   return {
     partido: partido as unknown as Partido,
     equipoIds,
+    jugadorIds,
   };
 }
 
@@ -126,14 +144,32 @@ function validarBooleanos(
 function validarJugadorRelacionado(
   jugadorId: unknown,
   etiqueta: string,
+  jugadorIds: ReadonlySet<string>,
 ): void {
   if (jugadorId === undefined || jugadorId === null) return;
   if (!esTexto(jugadorId)) fallar(`El campo ${etiqueta} debe ser un identificador.`);
+  if (!jugadorIds.has(jugadorId)) {
+    fallar(`El jugador ${jugadorId} de ${etiqueta} no existe en el partido.`);
+  }
+}
+
+function validarEquipoRelacionado(
+  equipoId: unknown,
+  etiqueta: string,
+  equipoIds: ReadonlySet<string>,
+): void {
+  if (equipoId === undefined || equipoId === null) return;
+  if (!esTexto(equipoId)) fallar(`El campo ${etiqueta} debe ser un identificador.`);
+  if (!equipoIds.has(equipoId)) {
+    fallar(`El equipo ${equipoId} de ${etiqueta} no existe en el partido.`);
+  }
 }
 
 function validarDatosEvento(
   tipo: TipoEvento,
   datos: Record<string, unknown>,
+  jugadorIds: ReadonlySet<string>,
+  equipoIds: ReadonlySet<string>,
 ): void {
   const opcionesDe = (tipoPregunta: TipoEvento, campo: string) =>
     CONFIG_EVENTOS[tipoPregunta].preguntas.find(
@@ -151,12 +187,13 @@ function validarDatosEvento(
         'resultado',
       );
       validarBooleanos(datos, ['sinAsistencia', 'bloqueado', 'sinRebote', 'soloEquipo']);
-      validarJugadorRelacionado(datos.asistenciaJugadorId, 'asistencia');
-      validarJugadorRelacionado(datos.taponJugadorId, 'tapón');
-      if (datos.taponEquipoId !== undefined && datos.taponEquipoId !== null &&
-          !esTexto(datos.taponEquipoId)) {
-        fallar('El equipo del tapón es inválido.');
-      }
+      validarJugadorRelacionado(
+        datos.asistenciaJugadorId,
+        'asistencia',
+        jugadorIds,
+      );
+      validarJugadorRelacionado(datos.taponJugadorId, 'tapón', jugadorIds);
+      validarEquipoRelacionado(datos.taponEquipoId, 'tapón', equipoIds);
       break;
     case 'rebote':
       validarEnumOpcional(
@@ -189,7 +226,11 @@ function validarDatosEvento(
       ) {
         fallar('La cantidad de tiros libres de la falta es inválida.');
       }
-      validarJugadorRelacionado(datos.jugadorRecibeId, 'receptor de la falta');
+      validarJugadorRelacionado(
+        datos.jugadorRecibeId,
+        'receptor de la falta',
+        jugadorIds,
+      );
       break;
     case 'perdida':
       validarEnumOpcional(
@@ -199,14 +240,8 @@ function validarDatosEvento(
         'tipo',
       );
       validarBooleanos(datos, ['soloEquipo']);
-      validarJugadorRelacionado(datos.roboJugadorId, 'robo');
-      if (
-        datos.roboEquipoId !== undefined &&
-        datos.roboEquipoId !== null &&
-        !esTexto(datos.roboEquipoId)
-      ) {
-        fallar('El equipo del robo es inválido.');
-      }
+      validarJugadorRelacionado(datos.roboJugadorId, 'robo', jugadorIds);
+      validarEquipoRelacionado(datos.roboEquipoId, 'robo', equipoIds);
       break;
     case 'robo':
     case 'tapon':
@@ -218,8 +253,8 @@ function validarDatosEvento(
       if (!esTexto(datos.sale) || !esTexto(datos.entra)) {
         fallar('Los jugadores de la sustitución son inválidos.');
       }
-      validarJugadorRelacionado(datos.sale, 'sale');
-      validarJugadorRelacionado(datos.entra, 'entra');
+      validarJugadorRelacionado(datos.sale, 'sale', jugadorIds);
+      validarJugadorRelacionado(datos.entra, 'entra', jugadorIds);
       break;
   }
 
@@ -236,8 +271,8 @@ function validarDatosEvento(
       opcionesTipoRebote ?? [],
       'tipo de rebote',
     );
-    if (!esTexto(rebote.equipoId)) fallar('El equipo del rebote es inválido.');
-    validarJugadorRelacionado(rebote.jugadorId, 'rebote');
+    validarEquipoRelacionado(rebote.equipoId, 'rebote', equipoIds);
+    validarJugadorRelacionado(rebote.jugadorId, 'rebote', jugadorIds);
     validarBooleanos(rebote, ['reboteDeEquipo']);
   }
 }
@@ -245,6 +280,8 @@ function validarDatosEvento(
 function validarEventos(
   eventos: unknown[],
   partido: Partido,
+  jugadorIds: ReadonlySet<string>,
+  equipoIds: ReadonlySet<string>,
 ): void {
   const ids = new Set<string>();
 
@@ -267,10 +304,10 @@ function validarEventos(
         typeof evento.zona !== 'string') ||
       (evento.equipoId !== undefined &&
         evento.equipoId !== null &&
-        !esTexto(evento.equipoId)) ||
+        (!esTexto(evento.equipoId) || !equipoIds.has(evento.equipoId))) ||
       (evento.jugadorId !== undefined &&
         evento.jugadorId !== null &&
-        !esTexto(evento.jugadorId)) ||
+        (!esTexto(evento.jugadorId) || !jugadorIds.has(evento.jugadorId))) ||
       typeof evento.tipo !== 'string' ||
       !Object.prototype.hasOwnProperty.call(CONFIG_EVENTOS, evento.tipo) ||
       !esObjeto(evento.datos) ||
@@ -286,8 +323,7 @@ function validarEventos(
     ids.add(evento.id);
 
     const tipo = evento.tipo as TipoEvento;
-    validarJugadorRelacionado(evento.jugadorId, 'del evento');
-    validarDatosEvento(tipo, evento.datos);
+    validarDatosEvento(tipo, evento.datos, jugadorIds, equipoIds);
   }
 }
 
@@ -299,7 +335,8 @@ export function validarDocumentoDeRespaldo(
   if (!esObjeto(partidoDesconocido)) {
     fallar('El partido no tiene una estructura válida.');
   }
-  const { partido } = validarEquipoYJugadores(partidoDesconocido);
+  const { partido, jugadorIds, equipoIds } =
+    validarEquipoYJugadores(partidoDesconocido);
   if (
     !Number.isFinite(documento.creadoEn) ||
     !Number.isFinite(documento.actualizadoEn) ||
@@ -322,7 +359,7 @@ export function validarDocumentoDeRespaldo(
   if (!Array.isArray(documento.eventos)) {
     fallar('Falta la lista de eventos del partido.');
   }
-  validarEventos(documento.eventos, partido);
+  validarEventos(documento.eventos, partido, jugadorIds, equipoIds);
   return documento;
 }
 

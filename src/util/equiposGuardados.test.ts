@@ -11,6 +11,7 @@ import {
   crearDocumentoEquipoGuardado,
   duplicarEquipoGuardado,
   equipoGuardadoYaElegido,
+  equipoGuardadoElegibleParaPartido,
   validarEquipoGuardado,
   type EquipoEdicion,
 } from './equiposGuardados.ts';
@@ -125,7 +126,7 @@ describe('utilidades de Mis equipos', () => {
     expect(copia.jugadores).toHaveLength(5);
   });
 
-  it('valida nombre vacío o repetido, números, nombres y límites de plantel', () => {
+  it('valida nombre, números, nombres y límites de plantel 3-20', () => {
     const existente = crearEquipo('existente', 'Club');
     const valido = crearEdicion(crearEquipo('nuevo', 'Otro'));
 
@@ -159,13 +160,28 @@ describe('utilidades de Mis equipos', () => {
     ).toContain('jugadores.0.nombre');
 
     const pocos = crearEdicion(crearEquipo('pocos'));
-    pocos.jugadores.pop();
+    pocos.jugadores.splice(0, 3);
     expect(
       validarEquipoGuardado(pocos, []).map((error) => error.campo),
     ).toContain('jugadores');
 
+    for (const cantidad of [3, 4, 5, 20]) {
+      const plantel = crearEdicion(crearEquipo(`plantel-${cantidad}`));
+      for (let indice = 5; indice < cantidad; indice += 1) {
+        plantel.jugadores.push({
+          id: `nuevo-${indice}`,
+          numero: String(indice + 1),
+          nombre: `Jugador ${indice + 1}`,
+        });
+      }
+      plantel.jugadores.splice(cantidad);
+      expect(validarEquipoGuardado(plantel, []).some(
+        (error) => error.campo === 'jugadores',
+      )).toBe(false);
+    }
+
     const muchos = crearEdicion(crearEquipo('muchos'));
-    for (let indice = 5; indice < 16; indice += 1) {
+    for (let indice = 5; indice < 21; indice += 1) {
       muchos.jugadores.push({
         id: `nuevo-${indice}`,
         numero: String(indice),
@@ -175,6 +191,29 @@ describe('utilidades de Mis equipos', () => {
     expect(
       validarEquipoGuardado(muchos, []).map((error) => error.campo),
     ).toContain('jugadores');
+  });
+
+  it('marca como incompleto al migrar un equipo fuera de 3-20', () => {
+    const dos = {
+      ...crearEquipo('dos'),
+      jugadores: crearEquipo('dos').jugadores.slice(0, 2),
+      incompleto: true,
+    };
+    const veintiuno = {
+      ...crearEquipo('veintiuno'),
+      jugadores: Array.from({ length: 21 }, (_, indice) => ({
+        id: `j-${indice}`,
+        numero: indice,
+        nombre: `Jugador ${indice}`,
+      })),
+      incompleto: true,
+    };
+
+    expect(migrarEquipo(dos)).toEqual(dos);
+    expect(migrarEquipo(veintiuno)).toEqual(veintiuno);
+    expect(() => migrarEquipo({ ...dos, incompleto: false })).toThrow(
+      'entre 3 y 20 jugadores',
+    );
   });
 
   it('copia el equipo al formulario con los mismos ids y limpia el quinteto', () => {
@@ -198,6 +237,21 @@ describe('utilidades de Mis equipos', () => {
     expect(equipoGuardadoYaElegido(['equipo-a', null], 1, 'equipo-b')).toBe(
       false,
     );
+  });
+
+  it('no permite elegir un equipo de cuatro jugadores para un partido 5x5', () => {
+    const cuatro = {
+      ...crearEquipo('cuatro'),
+      jugadores: crearEquipo('cuatro').jugadores.slice(0, 4),
+    };
+    expect(equipoGuardadoElegibleParaPartido(cuatro)).toBe(false);
+    expect(equipoGuardadoElegibleParaPartido(crearEquipo('cinco'))).toBe(true);
+    expect(
+      equipoGuardadoElegibleParaPartido({
+        ...crearEquipo('incompleto'),
+        incompleto: true,
+      }),
+    ).toBe(false);
   });
 
   it('conserva una copia independiente en el partido y los ids al editar jugadores', () => {

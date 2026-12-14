@@ -11,6 +11,10 @@ export const PALETA_COLORES_EQUIPO = [
   { id: 'turquesa', nombre: 'Turquesa', valor: '#0e7490' },
 ] as const;
 
+export const MIN_JUGADORES_PLANTEL = 3;
+export const MAX_JUGADORES_PLANTEL = 20;
+export const JUGADORES_POR_QUINTETO = 5;
+
 export type IdColorEquipo = (typeof PALETA_COLORES_EQUIPO)[number]['id'];
 
 export interface JugadorConfiguracion {
@@ -71,17 +75,17 @@ export function validarPlantelEquipo(
   prefijo: string,
 ): ErrorConfiguracion[] {
   const errores: ErrorConfiguracion[] = [];
-  if (jugadores.length < 5) {
+  if (jugadores.length < MIN_JUGADORES_PLANTEL) {
     agregarError(
       errores,
       prefijo,
-      'El plantel debe tener al menos 5 jugadores.',
+      `El plantel debe tener entre ${MIN_JUGADORES_PLANTEL} y ${MAX_JUGADORES_PLANTEL} jugadores.`,
     );
-  } else if (jugadores.length > 15) {
+  } else if (jugadores.length > MAX_JUGADORES_PLANTEL) {
     agregarError(
       errores,
       prefijo,
-      'El plantel no puede superar los 15 jugadores.',
+      `El plantel debe tener entre ${MIN_JUGADORES_PLANTEL} y ${MAX_JUGADORES_PLANTEL} jugadores.`,
     );
   }
 
@@ -156,11 +160,11 @@ export function validarConfiguracionPartido(
     });
 
     const titulares = equipo.jugadores.filter((jugador) => jugador.inicial);
-    if (titulares.length !== 5) {
+    if (titulares.length !== JUGADORES_POR_QUINTETO) {
       agregarError(
         errores,
         `${prefijo}.quintetoInicial`,
-        'Marcá exactamente 5 titulares para empezar.',
+        `Marcá exactamente ${JUGADORES_POR_QUINTETO} titulares para empezar.`,
       );
     }
   });

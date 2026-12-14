@@ -1,3 +1,8 @@
+import {
+  MAX_JUGADORES_PLANTEL,
+  MIN_JUGADORES_PLANTEL,
+  PALETA_COLORES_EQUIPO,
+} from '../util/configuracionPartido.ts';
 import { generarIdEquipoGuardado } from '../util/equiposGuardados.ts';
 import {
   type EquipoGuardado,
@@ -28,6 +33,11 @@ export interface ResultadoImportacionEquipos {
   omitidos: number;
 }
 
+export interface AnalisisRespaldoEquipos {
+  equipos: EquipoGuardado[];
+  advertencias: string[];
+}
+
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 }
@@ -40,12 +50,16 @@ function normalizarNombre(nombre: string): string {
   return nombre.trim().toLocaleLowerCase('es');
 }
 
-function validarEquipos(equipos: unknown): EquipoGuardado[] {
+function validarEquipos(
+  equipos: unknown,
+  advertencias: string[] = [],
+): EquipoGuardado[] {
   if (!Array.isArray(equipos)) {
     fallar('El respaldo no contiene una lista de equipos.');
   }
 
-  return equipos.map((valor, indice) => {
+  const ids = new Set<string>();
+  const validados = equipos.map((valor, indice) => {
     const referencia =
       esObjeto(valor) && typeof valor.id === 'string' && valor.id.trim()
         ? `«${valor.id}»`
@@ -68,10 +82,19 @@ function validarEquipos(equipos: unknown): EquipoGuardado[] {
         !Number.isFinite(valor.creadoEn) ||
         typeof valor.actualizadoEn !== 'number' ||
         !Number.isFinite(valor.actualizadoEn) ||
-        !Array.isArray(valor.jugadores)
+        !Array.isArray(valor.jugadores) ||
+        (valor.incompleto !== undefined &&
+          typeof valor.incompleto !== 'boolean')
       ) {
         fallar('El documento del equipo tiene campos obligatorios inválidos.');
       }
+      if (ids.has(valor.id)) {
+        fallar(`El id de equipo ${valor.id} está repetido en el archivo.`);
+      }
+      ids.add(valor.id);
+
+      const idsJugadores = new Set<string>();
+      const numeros = new Set<number>();
       for (const jugador of valor.jugadores) {
         if (
           !esObjeto(jugador) ||
@@ -80,17 +103,52 @@ function validarEquipos(equipos: unknown): EquipoGuardado[] {
           typeof jugador.nombre !== 'string' ||
           !jugador.nombre.trim() ||
           typeof jugador.numero !== 'number' ||
-          !Number.isFinite(jugador.numero)
+          !Number.isInteger(jugador.numero) ||
+          jugador.numero < 0 ||
+          jugador.numero > 99
         ) {
-          fallar('El documento del equipo contiene un jugador inválido.');
+          fallar('El jugador debe tener id, nombre y número entero entre 0 y 99.');
         }
+        if (idsJugadores.has(jugador.id)) {
+          fallar(`El identificador de jugador ${jugador.id} está repetido.`);
+        }
+        if (numeros.has(jugador.numero)) {
+          fallar(`El número ${jugador.numero} está repetido en el equipo.`);
+        }
+        idsJugadores.add(jugador.id);
+        numeros.add(jugador.numero);
       }
-      return valor as unknown as EquipoGuardado;
+
+      const colorEsValido = PALETA_COLORES_EQUIPO.some(
+        (color) => color.valor === valor.color,
+      );
+      if (!colorEsValido) {
+        advertencias.push(
+          `Equipo «${valor.nombre}»: color fuera de la paleta; se usará ${PALETA_COLORES_EQUIPO[0].nombre}.`,
+        );
+      }
+      const cantidadFueraDeRango =
+        valor.jugadores.length < MIN_JUGADORES_PLANTEL ||
+        valor.jugadores.length > MAX_JUGADORES_PLANTEL;
+      if (cantidadFueraDeRango) {
+        advertencias.push(
+          `Equipo «${valor.nombre}»: tiene ${valor.jugadores.length} jugadores; se importará marcado Incompleto.`,
+        );
+      }
+      const incompleto = valor.incompleto === true || cantidadFueraDeRango;
+      return {
+        ...valor,
+        color: colorEsValido
+          ? valor.color
+          : PALETA_COLORES_EQUIPO[0].valor,
+        ...(incompleto ? { incompleto: true } : {}),
+      } as unknown as EquipoGuardado;
     } catch (causa) {
       const detalle = causa instanceof Error ? causa.message : String(causa);
       fallar(`Equipo ${referencia}: ${detalle}`);
     }
   });
+  return validados;
 }
 
 export function crearRespaldoEquipos(
@@ -111,13 +169,21 @@ export function crearRespaldoEquipos(
 export function obtenerAdvertenciasRespaldoEquipos(
   equipos: readonly EquipoGuardado[],
 ): string[] {
+  const ids = new Set<string>();
   return equipos.flatMap((equipo) => {
+    const advertencias: string[] = [];
     try {
-      validarEquipos([equipo]);
-      return [];
+      validarEquipos([equipo], advertencias);
     } catch (causa) {
-      return [causa instanceof Error ? causa.message : String(causa)];
+      advertencias.push(
+        causa instanceof Error ? causa.message : String(causa),
+      );
     }
+    if (ids.has(equipo.id)) {
+      advertencias.push(`El id de equipo ${equipo.id} está repetido en el archivo.`);
+    }
+    ids.add(equipo.id);
+    return advertencias;
   });
 }
 
@@ -128,7 +194,9 @@ export function serializarRespaldoEquipos(
   return JSON.stringify(crearRespaldoEquipos(equipos, exportadoEn), null, 2);
 }
 
-export function parsearRespaldoEquipos(contenido: string): EquipoGuardado[] {
+export function analizarRespaldoEquipos(
+  contenido: string,
+): AnalisisRespaldoEquipos {
   let valor: unknown;
   try {
     valor = JSON.parse(contenido) as unknown;
@@ -156,7 +224,13 @@ export function parsearRespaldoEquipos(contenido: string): EquipoGuardado[] {
     fallar('El respaldo de equipos no tiene la estructura requerida.');
   }
 
-  return validarEquipos(valor.equipos);
+  const advertencias: string[] = [];
+  const equipos = validarEquipos(valor.equipos, advertencias);
+  return { equipos, advertencias };
+}
+
+export function parsearRespaldoEquipos(contenido: string): EquipoGuardado[] {
+  return analizarRespaldoEquipos(contenido).equipos;
 }
 
 function limpiarNombreArchivo(nombre: string): string {

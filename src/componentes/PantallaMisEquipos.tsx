@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  MAX_JUGADORES_PLANTEL,
+  MIN_JUGADORES_PLANTEL,
   PALETA_COLORES_EQUIPO,
 } from '../util/configuracionPartido.ts';
 import {
@@ -13,10 +15,10 @@ import type { EquipoGuardado } from '../persistencia/RepositorioEquipos.ts';
 import { repositorioEquipos } from '../persistencia/crearRepositorioEquipos.ts';
 import {
   ejecutarImportacionEquipos,
+  analizarRespaldoEquipos,
   nombreArchivoEquipo,
   nombreArchivoRespaldoEquipos,
   obtenerAdvertenciasRespaldoEquipos,
-  parsearRespaldoEquipos,
   serializarRespaldoEquipos,
   type ConflictoEquipo,
   type DecisionConflictoEquipo,
@@ -79,6 +81,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
   const [resumenImportacion, setResumenImportacion] = useState<
     EquipoGuardado[] | null
   >(null);
+  const [advertenciasImportacion, setAdvertenciasImportacion] = useState<
+    string[]
+  >([]);
   const [conflicto, setConflicto] = useState<ConflictoEquipo | null>(null);
   const selectorArchivo = useRef<HTMLInputElement>(null);
   const resolverConflictoRef = useRef<
@@ -219,7 +224,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
       );
       setAviso(
         advertencias.length
-          ? `El archivo se exportó, pero puede no reimportarse: ${advertencias.join('; ')}`
+          ? `El archivo se exportó con advertencias de importación: ${advertencias.join('; ')}`
           : null,
       );
       setMensaje(`Se exportó «${equipo.nombre}».`);
@@ -242,7 +247,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
       );
       setAviso(
         advertencias.length
-          ? `El respaldo se exportó, pero puede no reimportarse: ${advertencias.join('; ')}`
+          ? `El respaldo se exportó con advertencias de importación: ${advertencias.join('; ')}`
           : repositorioEquipos.aviso ?? null,
       );
       setMensaje(`Se exportaron ${documentos.length} equipos.`);
@@ -260,7 +265,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
     setAviso(null);
     setMensaje(null);
     try {
-      setResumenImportacion(parsearRespaldoEquipos(await archivo.text()));
+      const analisis = analizarRespaldoEquipos(await archivo.text());
+      setResumenImportacion(analisis.equipos);
+      setAdvertenciasImportacion(analisis.advertencias);
     } catch (causa) {
       setAviso(causa instanceof Error ? causa.message : String(causa));
     }
@@ -277,6 +284,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
   const confirmarImportacion = async () => {
     if (!resumenImportacion) return;
     const paraImportar = resumenImportacion;
+    const advertencias = advertenciasImportacion;
     setResumenImportacion(null);
     setImportando(true);
     setAviso(null);
@@ -288,6 +296,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
         resolverConflicto,
       );
       await cargarEquipos();
+      if (advertencias.length > 0) {
+        setAviso(`Importación con advertencias:\n${advertencias.join('\n')}`);
+      }
       setMensaje(
         `Importación completada: ${resultado.importados} ${
           resultado.importados === 1 ? 'equipo importado' : 'equipos importados'
@@ -392,7 +403,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
               <div className="equipo-guardado-info">
                 <h2>{equipo.nombre}</h2>
                 <p>
-                  {equipo.jugadores.length} jugadores · Modificado{' '}
+                  {equipo.jugadores.length} jugadores
+                  {equipo.incompleto && ' · Incompleto'}
+                  {' · Modificado '}
                   {fechaLegible(equipo.actualizadoEn)}
                 </p>
               </div>
@@ -507,7 +520,7 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
 
             <div className="cabecera-plantel">
               <h3>Plantel</h3>
-              <span>{editor.jugadores.length}/15</span>
+              <span>{editor.jugadores.length}/{MAX_JUGADORES_PLANTEL}</span>
             </div>
             {errorDe('jugadores') && (
               <p className="error-campo error-plantel" role="alert">
@@ -564,7 +577,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
                   <button
                     type="button"
                     className="btn-quitar-jugador"
-                    disabled={editor.jugadores.length <= 5}
+                    disabled={
+                      editor.jugadores.length <= MIN_JUGADORES_PLANTEL
+                    }
                     onClick={() =>
                       actualizarEditor((anterior) => ({
                         ...anterior,
@@ -582,7 +597,9 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
             <button
               type="button"
               className="btn-agregar-jugador"
-              disabled={editor.jugadores.length >= 15}
+              disabled={
+                editor.jugadores.length >= MAX_JUGADORES_PLANTEL
+              }
               onClick={() =>
                 actualizarEditor((anterior) => ({
                   ...anterior,
@@ -640,9 +657,22 @@ export function PantallaMisEquipos({ onVolver }: PantallaMisEquiposProps) {
             </p>
             <ul className="resumen-equipos-importacion">
               {resumenImportacion.map((equipo) => (
-                <li key={equipo.id}>{equipo.nombre}</li>
+                <li key={equipo.id}>
+                  {equipo.nombre}
+                  {equipo.incompleto && ' · Incompleto'}
+                </li>
               ))}
             </ul>
+            {advertenciasImportacion.length > 0 && (
+              <div className="aviso-partidos" role="status">
+                <strong>Se importarán con advertencias:</strong>
+                <ul>
+                  {advertenciasImportacion.map((advertencia, indice) => (
+                    <li key={`${indice}-${advertencia}`}>{advertencia}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="dialogo-duplicado-acciones">
               <button
                 type="button"

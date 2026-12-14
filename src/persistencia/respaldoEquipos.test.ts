@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RepositorioEquiposMemoria } from './RepositorioEquiposMemoria.ts';
 import type { EquipoGuardado } from './RepositorioEquipos.ts';
 import {
+  analizarRespaldoEquipos,
   crearRespaldoDesdeRepositorioEquipos,
   ejecutarImportacionEquipos,
   importarRespaldoEquipos,
@@ -28,6 +29,20 @@ function crearEquipo(id: string, nombre = 'Halcones'): EquipoGuardado {
     })),
     creadoEn: 100,
     actualizadoEn: 200,
+  };
+}
+
+function conCantidadJugadores(
+  equipo: EquipoGuardado,
+  cantidad: number,
+): EquipoGuardado {
+  return {
+    ...equipo,
+    jugadores: Array.from({ length: cantidad }, (_, indice) => ({
+      id: `${equipo.id}-jugador-${indice + 1}`,
+      numero: indice % 100,
+      nombre: `Jugador ${indice + 1}`,
+    })),
   };
 }
 
@@ -111,6 +126,50 @@ describe('respaldo de equipos', () => {
       crearTextoRespaldo([{ ...crearEquipo('a'), color: 123 } as unknown as EquipoGuardado]),
       'campos obligatorios inválidos',
     ],
+    [
+      'id de equipo repetido',
+      crearTextoRespaldo([crearEquipo('a'), crearEquipo('a', 'Duplicado')]),
+      'id de equipo a está repetido',
+    ],
+    [
+      'id de jugador repetido',
+      crearTextoRespaldo([
+        {
+          ...crearEquipo('a'),
+          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
+            ...jugador,
+            id: indice === 1 ? 'a-jugador-1' : jugador.id,
+          })),
+        },
+      ]),
+      'identificador de jugador a-jugador-1 está repetido',
+    ],
+    [
+      'número de camiseta repetido',
+      crearTextoRespaldo([
+        {
+          ...crearEquipo('a'),
+          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
+            ...jugador,
+            numero: indice === 1 ? 1 : jugador.numero,
+          })),
+        },
+      ]),
+      'número 1 está repetido',
+    ],
+    [
+      'número de camiseta fuera de rango',
+      crearTextoRespaldo([
+        {
+          ...crearEquipo('a'),
+          jugadores: crearEquipo('a').jugadores.map((jugador, indice) => ({
+            ...jugador,
+            numero: indice === 0 ? 100 : jugador.numero,
+          })),
+        },
+      ]),
+      'entero entre 0 y 99',
+    ],
   ])('rechaza %s sin escribir equipos', async (_caso, contenido, mensaje) => {
     const repositorio = new RepositorioEquiposMemoria();
 
@@ -124,16 +183,14 @@ describe('respaldo de equipos', () => {
     expect(await repositorio.listar()).toEqual([]);
   });
 
-  it('exporta e importa equipos aunque su contenido no cumpla reglas de edición', async () => {
+  it('importa equipos fuera de rango como incompletos y normaliza colores', async () => {
     const equipo = {
-      ...crearEquipo('fuera-de-reglas'),
+      ...conCantidadJugadores(crearEquipo('fuera-de-reglas'), 2),
       color: '#000000',
-      jugadores: crearEquipo('fuera-de-reglas').jugadores.slice(0, 2).map(
-        (jugador, indice) => ({ ...jugador, numero: indice === 0 ? 120 : 120 }),
-      ),
     };
     const contenido = serializarRespaldoEquipos([equipo], 500);
     const importado = parsearRespaldoEquipos(contenido);
+    const analisis = analizarRespaldoEquipos(contenido);
     const destino = new RepositorioEquiposMemoria();
 
     await importarRespaldoEquipos(
@@ -142,9 +199,35 @@ describe('respaldo de equipos', () => {
       resolverCon('omitir'),
     );
 
-    expect(importado).toEqual([equipo]);
-    expect(await destino.obtener(equipo.id)).toEqual(equipo);
+    expect(importado[0]?.incompleto).toBe(true);
+    expect(importado[0]?.color).toBe('#2563eb');
+    expect(analisis.advertencias).toEqual([
+      expect.stringContaining('color fuera de la paleta'),
+      expect.stringContaining('2 jugadores'),
+    ]);
+    expect(await destino.obtener(equipo.id)).toEqual(importado[0]);
+    expect(obtenerAdvertenciasRespaldoEquipos([equipo])).toEqual([
+      expect.stringContaining('color fuera de la paleta'),
+      expect.stringContaining('2 jugadores'),
+    ]);
   });
+
+  it.each([2, 3, 4, 5, 20, 21])(
+    'procesa un plantel de %i jugadores según los nuevos límites',
+    (cantidad) => {
+      const equipo = conCantidadJugadores(
+        crearEquipo(`tamaño-${cantidad}`),
+        cantidad,
+      );
+      const importado = parsearRespaldoEquipos(
+        serializarRespaldoEquipos([equipo], 500),
+      )[0]!;
+
+      expect(importado.incompleto).toBe(
+        cantidad < 3 || cantidad > 20 ? true : undefined,
+      );
+    },
+  );
 
   it('exporta un equipo corrupto y devuelve advertencia sin bloquear la descarga', () => {
     const corrupto = {

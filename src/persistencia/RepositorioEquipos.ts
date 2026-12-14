@@ -1,3 +1,8 @@
+import {
+  MAX_JUGADORES_PLANTEL,
+  MIN_JUGADORES_PLANTEL,
+} from '../util/configuracionPartido.ts';
+
 export interface JugadorEquipoGuardado {
   id: string;
   numero: number;
@@ -10,6 +15,7 @@ export interface EquipoGuardado {
   nombre: string;
   color: string;
   jugadores: JugadorEquipoGuardado[];
+  incompleto?: boolean;
   creadoEn: number;
   actualizadoEn: number;
 }
@@ -47,6 +53,8 @@ export function migrarEquipo(documento: unknown): EquipoGuardado {
     !documento.nombre.trim() ||
     typeof documento.color !== 'string' ||
     !documento.color.trim() ||
+    (documento.incompleto !== undefined &&
+      typeof documento.incompleto !== 'boolean') ||
     !Array.isArray(documento.jugadores) ||
     typeof documento.creadoEn !== 'number' ||
     !Number.isFinite(documento.creadoEn) ||
@@ -55,8 +63,14 @@ export function migrarEquipo(documento: unknown): EquipoGuardado {
   ) {
     throw new Error('El documento del equipo versión 1 está incompleto.');
   }
-  if (documento.jugadores.length < 5 || documento.jugadores.length > 15) {
-    throw new Error('El plantel debe tener entre 5 y 15 jugadores.');
+  if (
+    (documento.jugadores.length < MIN_JUGADORES_PLANTEL ||
+      documento.jugadores.length > MAX_JUGADORES_PLANTEL) &&
+    documento.incompleto !== true
+  ) {
+    throw new Error(
+      `El plantel debe tener entre ${MIN_JUGADORES_PLANTEL} y ${MAX_JUGADORES_PLANTEL} jugadores.`,
+    );
   }
 
   const ids = new Set<string>();

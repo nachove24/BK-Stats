@@ -18,6 +18,8 @@ import type { EquipoGuardado } from '../persistencia/RepositorioEquipos.ts';
 import { repositorioEquipos } from '../persistencia/crearRepositorioEquipos.ts';
 import {
   crearConfiguracionVacia,
+  MAX_JUGADORES_PLANTEL,
+  MIN_JUGADORES_PLANTEL,
   PALETA_COLORES_EQUIPO,
   validarConfiguracionPartido,
   type ConfiguracionPartido,
@@ -29,6 +31,7 @@ import {
   aplicarIdsGuardadosAlFormulario,
   crearDocumentoEquipoGuardado,
   equipoGuardadoYaElegido,
+  equipoGuardadoElegibleParaPartido,
   validarEquipoGuardado,
   type EquipoEdicion,
 } from '../util/equiposGuardados.ts';
@@ -231,6 +234,14 @@ export function PantallaConfiguracion({
     const guardado = equiposGuardados.find((equipo) => equipo.id === id);
     if (!guardado) {
       setAvisoEquipos('Ese equipo guardado ya no está disponible. Actualizá la lista.');
+      return;
+    }
+    if (!equipoGuardadoElegibleParaPartido(guardado)) {
+      setAvisoEquipos(
+        guardado.incompleto
+          ? 'Este equipo está marcado Incompleto. Corregilo en Mis equipos antes de elegirlo.'
+          : `No alcanza para 5x5 (tiene ${guardado.jugadores.length}).`,
+      );
       return;
     }
 
@@ -498,10 +509,15 @@ export function PantallaConfiguracion({
                               equiposBibliotecaElegidos,
                               indiceEquipo,
                               guardado.id,
-                            )
+                            ) || !equipoGuardadoElegibleParaPartido(guardado)
                           }
                         >
                           {guardado.nombre} ({guardado.jugadores.length})
+                          {guardado.jugadores.length < 5
+                            ? ` · No alcanza para 5x5 (tiene ${guardado.jugadores.length})`
+                            : guardado.incompleto
+                              ? ' · Incompleto (corregir en Mis equipos)'
+                              : ''}
                         </option>
                       ))}
                     </select>
@@ -568,7 +584,7 @@ export function PantallaConfiguracion({
 
                   <div className="cabecera-plantel">
                     <h4>Plantel</h4>
-                    <span>{equipo.jugadores.length}/15</span>
+                    <span>{equipo.jugadores.length}/{MAX_JUGADORES_PLANTEL}</span>
                   </div>
                   {errorDe(`${campoEquipo}.jugadores`) && (
                     <p className="error-campo error-plantel" role="alert">
@@ -664,7 +680,9 @@ export function PantallaConfiguracion({
                           <button
                             type="button"
                             className="btn-quitar-jugador"
-                            disabled={equipo.jugadores.length <= 5}
+                            disabled={
+                              equipo.jugadores.length <= MIN_JUGADORES_PLANTEL
+                            }
                             aria-label={`Quitar jugador ${jugador.nombre || indiceJugador + 1} de ${tituloLado}`}
                             onClick={() =>
                               actualizarEquipo(indiceEquipo, (anterior) => ({
@@ -684,7 +702,9 @@ export function PantallaConfiguracion({
                   <button
                     type="button"
                     className="btn-agregar-jugador"
-                    disabled={equipo.jugadores.length >= 15}
+                    disabled={
+                      equipo.jugadores.length >= MAX_JUGADORES_PLANTEL
+                    }
                     onClick={() => agregarJugador(indiceEquipo)}
                   >
                     Agregar jugador

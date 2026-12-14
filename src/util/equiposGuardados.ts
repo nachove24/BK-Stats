@@ -5,6 +5,7 @@ import type {
   JugadorConfiguracion,
 } from './configuracionPartido.ts';
 import {
+  JUGADORES_POR_QUINTETO,
   PALETA_COLORES_EQUIPO,
   validarPlantelEquipo,
 } from './configuracionPartido.ts';
@@ -167,6 +168,15 @@ export function equipoGuardadoYaElegido(
   id: string,
 ): boolean {
   return idsElegidos[indice === 0 ? 1 : 0] === id;
+}
+
+export function equipoGuardadoElegibleParaPartido(
+  equipo: Pick<EquipoGuardado, 'jugadores' | 'incompleto'>,
+): boolean {
+  return (
+    !equipo.incompleto &&
+    equipo.jugadores.length >= JUGADORES_POR_QUINTETO
+  );
 }
 
 export function aplicarIdsGuardadosAlFormulario(

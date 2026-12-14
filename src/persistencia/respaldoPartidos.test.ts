@@ -192,6 +192,67 @@ describe('respaldo de partidos', () => {
     );
   });
 
+  it('no rechaza una plantilla de partido con más de quince jugadores', async () => {
+    const base = await crearDocumento(10_000);
+    const documento = {
+      ...base,
+      partido: {
+        ...base.partido,
+        jugadores: [
+          ...base.partido.jugadores,
+          ...Array.from({ length: 11 }, (_, indice) => ({
+            id: `local-extra-${indice + 1}`,
+            equipoId: EQUIPO_PROPIO_ID,
+            numero: indice + 6,
+            nombre: `Extra ${indice + 1}`,
+          })),
+        ],
+      },
+    };
+
+    expect(() =>
+      parsearRespaldoPartidos(
+        serializarRespaldoPartidos([documento], 20_000),
+      ),
+    ).not.toThrow();
+  });
+
+  it('rechaza ids de evento repetidos, jugadores o equipos inexistentes y camisetas repetidas', async () => {
+    const base = await crearDocumento(10_000);
+    const evento = base.eventos[0]!;
+    const partidosInvalidos = [
+      {
+        ...base,
+        eventos: [evento, { ...evento, ordenCreacion: evento.ordenCreacion + 1 }],
+      },
+      {
+        ...base,
+        eventos: [{ ...evento, jugadorId: 'jugador-ausente' }],
+      },
+      {
+        ...base,
+        eventos: [{ ...evento, equipoId: 'equipo-ausente' }],
+      },
+      {
+        ...base,
+        partido: {
+          ...base.partido,
+          jugadores: base.partido.jugadores.map((jugador, indice) =>
+            indice === 1 ? { ...jugador, numero: 1 } : jugador,
+          ),
+        },
+      },
+    ];
+
+    for (const documento of partidosInvalidos) {
+      expect(() =>
+        parsearRespaldoPartidos(
+          serializarRespaldoPartidos([documento], 20_000),
+        ),
+      ).toThrow();
+    }
+  });
+
   it('hace ida y vuelta con todos los tipos de evento', async () => {
     const base = await crearDocumento(10_000);
     const tiposYDatos: Array<[TipoEvento, Record<string, unknown>]> = [
