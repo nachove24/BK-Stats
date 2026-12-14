@@ -1,4 +1,10 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
 import {
   EQUIPO_PROPIO_ID,
   EQUIPO_RIVAL_ID,
@@ -7,6 +13,9 @@ import {
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { CONFIG_RELOJ_POR_DEFECTO } from '../dominio/reloj.ts';
 import { useTiendaPartido } from '../estado/tiendaPartido.ts';
+import { PantallaMisEquipos } from './PantallaMisEquipos.tsx';
+import type { EquipoGuardado } from '../persistencia/RepositorioEquipos.ts';
+import { repositorioEquipos } from '../persistencia/crearRepositorioEquipos.ts';
 import {
   crearConfiguracionVacia,
   PALETA_COLORES_EQUIPO,
@@ -15,6 +24,14 @@ import {
   type EquipoConfiguracion,
   type JugadorConfiguracion,
 } from '../util/configuracionPartido.ts';
+import {
+  aplicarEquipoGuardado,
+  aplicarIdsGuardadosAlFormulario,
+  crearDocumentoEquipoGuardado,
+  equipoGuardadoYaElegido,
+  validarEquipoGuardado,
+  type EquipoEdicion,
+} from '../util/equiposGuardados.ts';
 import { etiquetaPeriodo, formatearRelojMs } from '../util/formato.ts';
 
 interface PantallaConfiguracionProps {
@@ -44,6 +61,16 @@ export function PantallaConfiguracion({
 }: PantallaConfiguracionProps) {
   const [configuracion, setConfiguracion] = useState(crearConfiguracionVacia);
   const [intentoIniciar, setIntentoIniciar] = useState(false);
+  const [equiposGuardados, setEquiposGuardados] = useState<EquipoGuardado[]>([]);
+  const [equiposBibliotecaListos, setEquiposBibliotecaListos] = useState(false);
+  const [equiposBibliotecaElegidos, setEquiposBibliotecaElegidos] = useState<
+    [string | null, string | null]
+  >([null, null]);
+  const [mostrarMisEquipos, setMostrarMisEquipos] = useState(false);
+  const [avisoEquipos, setAvisoEquipos] = useState<string | null>(null);
+  const [mensajeEquipos, setMensajeEquipos] = useState<
+    [string | null, string | null]
+  >([null, null]);
   const siguienteId = useRef(0);
   const ultimoPartidoEnJuego = useTiendaPartido(
     (s) => s.ultimoPartidoEnJuego,
@@ -59,6 +86,28 @@ export function PantallaConfiguracion({
         ultimoPartidoEnJuego.eventos,
       )
     : null;
+  const equipoBibliotecaDuplicado =
+    equiposBibliotecaElegidos[0] !== null &&
+    equiposBibliotecaElegidos[0] === equiposBibliotecaElegidos[1];
+
+  const cargarEquiposGuardados = async () => {
+    try {
+      setEquiposGuardados(await repositorioEquipos.listar());
+      setAvisoEquipos(repositorioEquipos.aviso ?? null);
+      setEquiposBibliotecaListos(true);
+    } catch (causa) {
+      setEquiposBibliotecaListos(false);
+      setAvisoEquipos(
+        `No se pudieron cargar Mis equipos: ${
+          causa instanceof Error ? causa.message : String(causa)
+        }`,
+      );
+    }
+  };
+
+  useEffect(() => {
+    void cargarEquiposGuardados();
+  }, []);
 
   const errores = useMemo(
     () =>
@@ -160,13 +209,130 @@ export function PantallaConfiguracion({
       ),
       modoSoloMiEquipo: false,
     });
+    setEquiposBibliotecaElegidos([null, null]);
+    setMensajeEquipos([null, null]);
     setIntentoIniciar(false);
+  };
+
+  const elegirEquipoGuardado = (indiceEquipo: 0 | 1, id: string) => {
+    if (!id) {
+      setEquiposBibliotecaElegidos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] = null;
+        return siguientes;
+      });
+      setMensajeEquipos([null, null]);
+      return;
+    }
+    if (equipoGuardadoYaElegido(equiposBibliotecaElegidos, indiceEquipo, id)) {
+      setAvisoEquipos('El mismo equipo guardado no se puede elegir en ambos lados.');
+      return;
+    }
+    const guardado = equiposGuardados.find((equipo) => equipo.id === id);
+    if (!guardado) {
+      setAvisoEquipos('Ese equipo guardado ya no está disponible. Actualizá la lista.');
+      return;
+    }
+
+    setConfiguracion((anterior) =>
+      aplicarEquipoGuardado(anterior, indiceEquipo, guardado),
+    );
+    setEquiposBibliotecaElegidos((anteriores) => {
+      const siguientes: [string | null, string | null] = [...anteriores];
+      siguientes[indiceEquipo] = id;
+      return siguientes;
+    });
+    setAvisoEquipos(repositorioEquipos.aviso ?? null);
+    setMensajeEquipos([null, null]);
+    setIntentoIniciar(false);
+  };
+
+  const guardarEquipoEnBiblioteca = async (indiceEquipo: 0 | 1) => {
+    const equipo = configuracion.equipos[indiceEquipo];
+    const color = PALETA_COLORES_EQUIPO.find(
+      (opcion) => opcion.id === equipo.colorId,
+    )?.valor;
+    const edicion: EquipoEdicion = {
+      nombre: equipo.nombre,
+      color: color ?? '',
+      jugadores: equipo.jugadores.map((jugador) => ({
+        id: jugador.id,
+        numero: jugador.numero,
+        nombre: jugador.nombre,
+      })),
+    };
+    const actualId = equiposBibliotecaElegidos[indiceEquipo];
+    const existente = actualId
+      ? equiposGuardados.find((guardado) => guardado.id === actualId) ?? null
+      : null;
+    if (actualId && !existente) {
+      setMensajeEquipos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] = 'El equipo seleccionado ya no existe en Mis equipos.';
+        return siguientes;
+      });
+      return;
+    }
+    const validacion = validarEquipoGuardado(edicion, equiposGuardados, actualId);
+    if (validacion.length > 0) {
+      setMensajeEquipos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] = validacion[0]!.mensaje;
+        return siguientes;
+      });
+      return;
+    }
+    if (equipoBibliotecaDuplicado) {
+      setMensajeEquipos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] =
+          'El mismo equipo guardado no se puede elegir en ambos lados.';
+        return siguientes;
+      });
+      return;
+    }
+
+    try {
+      const documento = crearDocumentoEquipoGuardado(
+        edicion,
+        existente,
+        Date.now(),
+      );
+      await repositorioEquipos.guardar(documento);
+      setConfiguracion((anterior) =>
+        aplicarIdsGuardadosAlFormulario(anterior, indiceEquipo, documento),
+      );
+      setEquiposBibliotecaElegidos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] = documento.id;
+        return siguientes;
+      });
+      setMensajeEquipos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] = `Guardado «${documento.nombre}» en Mis equipos.`;
+        return siguientes;
+      });
+      await cargarEquiposGuardados();
+    } catch (causa) {
+      setMensajeEquipos((anteriores) => {
+        const siguientes: [string | null, string | null] = [...anteriores];
+        siguientes[indiceEquipo] =
+          `No se pudo guardar: ${causa instanceof Error ? causa.message : String(causa)}`;
+        return siguientes;
+      });
+      setAvisoEquipos(repositorioEquipos.aviso ?? null);
+    }
   };
 
   const enviarFormulario = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
     setIntentoIniciar(true);
-    if (validarConfiguracionPartido(configuracion).length > 0) return;
+    if (
+      validarConfiguracionPartido(configuracion).length > 0 ||
+      equipoBibliotecaDuplicado
+    ) {
+      return;
+    }
     onIniciar(configuracion, Date.now());
   };
 
@@ -179,6 +345,13 @@ export function PantallaConfiguracion({
           <p>Configurá equipos, planteles, quintetos y reloj antes de empezar.</p>
         </div>
         <div className="acciones-cabecera-configuracion">
+          <button
+            type="button"
+            className="btn-mis-partidos"
+            onClick={() => setMostrarMisEquipos(true)}
+          >
+            Mis equipos
+          </button>
           <button type="button" className="btn-mis-partidos" onClick={onMisPartidos}>
             Mis partidos
           </button>
@@ -209,6 +382,11 @@ export function PantallaConfiguracion({
       {!persistenciaError && persistenciaAviso && (
         <p className="aviso-persistencia" role="status">
           {persistenciaAviso}
+        </p>
+      )}
+      {avisoEquipos && (
+        <p className="aviso-persistencia error-persistencia" role="alert">
+          {avisoEquipos}
         </p>
       )}
       {avisoAlmacenamiento && (
@@ -297,6 +475,42 @@ export function PantallaConfiguracion({
                   aria-label={`Configuración del equipo ${tituloLado}`}
                 >
                   <h3>{tituloLado}</h3>
+
+                  <label className="campo-configuracion selector-equipo-guardado">
+                    Elegir equipo guardado
+                    <select
+                      value={equiposBibliotecaElegidos[indiceEquipo] ?? ''}
+                      disabled={!equiposBibliotecaListos}
+                      onChange={(evento) =>
+                        elegirEquipoGuardado(
+                          indiceEquipo,
+                          evento.currentTarget.value,
+                        )
+                      }
+                    >
+                      <option value="">Sin equipo guardado</option>
+                      {equiposGuardados.map((guardado) => (
+                        <option
+                          key={guardado.id}
+                          value={guardado.id}
+                          disabled={
+                            equipoGuardadoYaElegido(
+                              equiposBibliotecaElegidos,
+                              indiceEquipo,
+                              guardado.id,
+                            )
+                          }
+                        >
+                          {guardado.nombre} ({guardado.jugadores.length})
+                        </option>
+                      ))}
+                    </select>
+                    {equipoBibliotecaDuplicado && (
+                      <span className="error-campo">
+                        El mismo equipo guardado no se puede elegir en ambos lados.
+                      </span>
+                    )}
+                  </label>
 
                   <label className="campo-configuracion">
                     Nombre del equipo
@@ -479,6 +693,30 @@ export function PantallaConfiguracion({
                     Titulares: {equipo.jugadores.filter((j) => j.inicial).length}
                     /5
                   </p>
+                  {mensajeEquipos[indiceEquipo] && (
+                    <p
+                      className={
+                        mensajeEquipos[indiceEquipo]?.startsWith('Guardado')
+                          ? 'mensaje-equipo-guardado'
+                          : 'error-campo mensaje-equipo-guardado'
+                      }
+                      role={
+                        mensajeEquipos[indiceEquipo]?.startsWith('Guardado')
+                          ? 'status'
+                          : 'alert'
+                      }
+                    >
+                      {mensajeEquipos[indiceEquipo]}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-guardar-equipo"
+                    disabled={!equiposBibliotecaListos}
+                    onClick={() => void guardarEquipoEnBiblioteca(indiceEquipo)}
+                  >
+                    Guardar este equipo en Mis equipos
+                  </button>
                 </section>
               );
             })}
@@ -590,12 +828,25 @@ export function PantallaConfiguracion({
             Revisá los campos marcados antes de empezar el partido.
           </p>
         )}
+        {intentoIniciar && equipoBibliotecaDuplicado && (
+          <p className="resumen-errores" role="alert">
+            Elegí equipos guardados distintos para Local y Rival.
+          </p>
+        )}
         <div className="acciones-configuracion">
           <button type="submit" className="btn-empezar-partido">
             Empezar partido
           </button>
         </div>
       </form>
+      {mostrarMisEquipos && (
+        <PantallaMisEquipos
+          onVolver={() => {
+            setMostrarMisEquipos(false);
+            void cargarEquiposGuardados();
+          }}
+        />
+      )}
     </main>
   );
 }

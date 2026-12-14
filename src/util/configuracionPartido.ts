@@ -66,6 +66,63 @@ function leerNumero(valor: string): number {
   return Number(valor);
 }
 
+export function validarPlantelEquipo(
+  jugadores: readonly Pick<JugadorConfiguracion, 'numero' | 'nombre'>[],
+  prefijo: string,
+): ErrorConfiguracion[] {
+  const errores: ErrorConfiguracion[] = [];
+  if (jugadores.length < 5) {
+    agregarError(
+      errores,
+      prefijo,
+      'El plantel debe tener al menos 5 jugadores.',
+    );
+  } else if (jugadores.length > 15) {
+    agregarError(
+      errores,
+      prefijo,
+      'El plantel no puede superar los 15 jugadores.',
+    );
+  }
+
+  const posicionesPorNumero = new Map<number, string[]>();
+  jugadores.forEach((jugador, indiceJugador) => {
+    const campoNumero = `${prefijo}.${indiceJugador}.numero`;
+    const campoNombre = `${prefijo}.${indiceJugador}.nombre`;
+    const numero = leerNumero(jugador.numero);
+
+    if (!Number.isInteger(numero) || numero < 0 || numero > 99) {
+      agregarError(
+        errores,
+        campoNumero,
+        'El número debe ser un entero entre 0 y 99.',
+      );
+    } else {
+      const campos = posicionesPorNumero.get(numero) ?? [];
+      campos.push(campoNumero);
+      posicionesPorNumero.set(numero, campos);
+    }
+
+    if (!jugador.nombre.trim()) {
+      agregarError(errores, campoNombre, 'Ingresá el nombre del jugador.');
+    }
+  });
+
+  posicionesPorNumero.forEach((campos) => {
+    if (campos.length > 1) {
+      campos.forEach((campo) =>
+        agregarError(
+          errores,
+          campo,
+          'Este número ya está asignado a otro jugador del equipo.',
+        ),
+      );
+    }
+  });
+
+  return errores;
+}
+
 export function validarConfiguracionPartido(
   configuracion: ConfiguracionPartido,
 ): ErrorConfiguracion[] {
@@ -84,60 +141,18 @@ export function validarConfiguracionPartido(
       agregarError(errores, `${prefijo}.colorId`, 'Elegí un color de la paleta.');
     }
 
-    if (equipo.jugadores.length < 5) {
-      agregarError(
-        errores,
+    errores.push(
+      ...validarPlantelEquipo(
+        equipo.jugadores,
         `${prefijo}.jugadores`,
-        'El plantel debe tener al menos 5 jugadores.',
-      );
-    } else if (equipo.jugadores.length > 15) {
-      agregarError(
-        errores,
-        `${prefijo}.jugadores`,
-        'El plantel no puede superar los 15 jugadores.',
-      );
-    }
-
-    const posicionesPorNumero = new Map<number, string[]>();
-
+      ),
+    );
     equipo.jugadores.forEach((jugador, indiceJugador) => {
-      const campoNumero = `${prefijo}.jugadores.${indiceJugador}.numero`;
-      const campoNombre = `${prefijo}.jugadores.${indiceJugador}.nombre`;
       const campoId = `${prefijo}.jugadores.${indiceJugador}.id`;
-      const numero = leerNumero(jugador.numero);
-
-      if (!Number.isInteger(numero) || numero < 0 || numero > 99) {
-        agregarError(
-          errores,
-          campoNumero,
-          'El número debe ser un entero entre 0 y 99.',
-        );
-      } else {
-        const campos = posicionesPorNumero.get(numero) ?? [];
-        campos.push(campoNumero);
-        posicionesPorNumero.set(numero, campos);
-      }
-
-      if (!jugador.nombre.trim()) {
-        agregarError(errores, campoNombre, 'Ingresá el nombre del jugador.');
-      }
-
       if (!jugador.id || idsJugadorVistos.has(jugador.id)) {
         agregarError(errores, campoId, 'Cada jugador debe tener un identificador único.');
       }
       idsJugadorVistos.add(jugador.id);
-    });
-
-    posicionesPorNumero.forEach((campos) => {
-      if (campos.length > 1) {
-        campos.forEach((campo) =>
-          agregarError(
-            errores,
-            campo,
-            'Este número ya está asignado a otro jugador del equipo.',
-          ),
-        );
-      }
     });
 
     const titulares = equipo.jugadores.filter((jugador) => jugador.inicial);
