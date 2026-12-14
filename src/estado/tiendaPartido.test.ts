@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
+import { crearEvento } from '../dominio/eventos.ts';
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { quintetoEnPista } from '../dominio/pista.ts';
 import { obtenerRestanteMs } from '../dominio/reloj.ts';
@@ -329,6 +330,40 @@ describe('tiendaPartido (Zustand store)', () => {
       marcaTiempo: ahora,
     });
     expect(tienda.getState().reloj.corriendo).toBe(true);
+  });
+
+  it('reemplazar eventos conserva reloj y zona y continúa el orden de creación', () => {
+    const tienda = crearTiendaPartido();
+    const ahora = 12_000;
+    tienda.getState().iniciarPartido(crearConfiguracionNueva(), ahora);
+    tienda.getState().iniciarReloj(ahora);
+    tienda.getState().armarZona('izq-pintura', ahora);
+    const relojAntes = tienda.getState().reloj;
+    const eventoEditado = crearEvento({
+      id: 'evento-editado',
+      partidoId: tienda.getState().partido.id,
+      periodo: 1,
+      relojMs: 480_000,
+      ordenCreacion: 40,
+      equipoId: EQUIPO_PROPIO_ID,
+      jugadorId: 'halcon-1',
+      tipo: 'robo',
+    });
+
+    tienda.getState().reemplazarEventosPartidoActivo([eventoEditado]);
+    const eventoNuevo = tienda.getState().registrarSustitucion(
+      EQUIPO_PROPIO_ID,
+      'halcon-1',
+      'halcon-6',
+      ahora + 1_000,
+    );
+
+    expect(tienda.getState().reloj).toBe(relojAntes);
+    expect(tienda.getState().zonaActiva).toEqual({
+      id: 'izq-pintura',
+      marcaTiempo: ahora,
+    });
+    expect(eventoNuevo.ordenCreacion).toBe(41);
   });
 
   it('una acción seleccionada para Rival guarda el equipoId rival', () => {

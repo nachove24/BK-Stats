@@ -62,6 +62,10 @@ function avisoDelRepositorio(
   return repositorio.persistencia === 'memoria' ? AVISO_SOLO_MEMORIA : null;
 }
 
+function ordenCreacionMaximo(eventos: readonly Evento[]): number {
+  return Math.max(0, ...eventos.map((evento) => evento.ordenCreacion));
+}
+
 function crearDocumento(
   estado: EstadoTiendaPartido,
   ahora: number,
@@ -166,6 +170,7 @@ export interface EstadoTiendaPartido {
     ahora: number,
     opciones?: { mantenerAbierto?: boolean },
   ) => void;
+  reemplazarEventosPartidoActivo: (eventos: readonly Evento[]) => void;
   abrirEvento: (eventoId: string) => void;
   cerrarEventoActivo: () => void;
   deshacer: () => void;
@@ -179,6 +184,7 @@ export function crearTiendaPartido(
   let tienda: UseBoundStore<StoreApi<EstadoTiendaPartido>>;
   let temporizadorGuardado: ReturnType<typeof setTimeout> | null = null;
   let colaGuardados: Promise<void> = Promise.resolve();
+  let secuenciaOrdenCreacion = 0;
 
   const guardarDocumento = async (
     ahora: number,
@@ -243,6 +249,7 @@ export function crearTiendaPartido(
 
     iniciarPartido: (configuracion, ahora) => {
       secuenciaPartido += 1;
+      secuenciaOrdenCreacion = 0;
       const resultado = crearPartidoDesdeConfiguracion(
         configuracion,
         ahora,
@@ -289,6 +296,7 @@ export function crearTiendaPartido(
 
       try {
         const documento = migrar(guardado);
+        secuenciaOrdenCreacion = ordenCreacionMaximo(documento.eventos);
         set({
           partido: documento.partido,
           eventos: documento.eventos,
@@ -460,6 +468,10 @@ export function crearTiendaPartido(
     registrarEventoInmediato: (entrada, ahora) => {
       const { partido, reloj, eventos, zonaActiva } = get();
       const relojMs = relojMsParaEvento(reloj, ahora);
+      secuenciaOrdenCreacion = Math.max(
+        secuenciaOrdenCreacion,
+        ordenCreacionMaximo(eventos),
+      );
       const esAccionDeJugador =
         entrada.jugadorId !== undefined &&
         [
@@ -484,6 +496,7 @@ export function crearTiendaPartido(
         partidoId: partido.id,
         periodo: reloj.periodo,
         relojMs,
+        ordenCreacion: ++secuenciaOrdenCreacion,
         zona: zonaDelEvento,
         equipoId: entrada.equipoId,
         jugadorId: entrada.jugadorId,
@@ -522,6 +535,22 @@ export function crearTiendaPartido(
         eventos: nuevosEventos,
         reloj: nuevoReloj,
         eventoActivoId: debeCerrar ? null : actualizado.id,
+      });
+    },
+
+    reemplazarEventosPartidoActivo: (eventos) => {
+      if (!get().partidoActivo) return;
+      const nuevosEventos = [...structuredClone(eventos)];
+      secuenciaOrdenCreacion = ordenCreacionMaximo(nuevosEventos);
+      set((estado) => {
+        const eventoActivo = nuevosEventos.find(
+          (evento) => evento.id === estado.eventoActivoId,
+        );
+        return {
+          eventos: nuevosEventos,
+          eventoActivoId:
+            eventoActivo?.estado === 'pendiente' ? eventoActivo.id : null,
+        };
       });
     },
 
