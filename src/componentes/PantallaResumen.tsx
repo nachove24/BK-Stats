@@ -225,6 +225,36 @@ function valorTotalColumna(
   }
 }
 
+function valorSinAsignarColumna(
+  columna: ColumnaOrdenJugador,
+  puntosSinAsignar: number,
+): string | number {
+  switch (columna) {
+    case 'numero':
+      return '';
+    case 'nombre':
+      return 'Sin asignar (equipo)';
+    case 'minutosMs':
+      return '00:00';
+    case 'puntos':
+      return puntosSinAsignar;
+    case 'tirosCampo':
+    case 'tiros3':
+    case 'tirosLibres':
+      return '0/0';
+    case 'porcentajeTc':
+    case 'porcentaje3':
+    case 'porcentajeTl':
+    case 'efgPorcentaje':
+    case 'tsPorcentaje':
+      return '0,0%';
+    case 'rebotes':
+      return '0/0/0';
+    default:
+      return 0;
+  }
+}
+
 function TablaEquipo({
   equipo,
   jugadores,
@@ -299,6 +329,24 @@ function TablaEquipo({
                 ))}
               </tr>
             ))}
+            {equipo.puntosSinAsignar > 0 && (
+              <tr className="resumen-fila-sin-asignar">
+                {columnas.map((columna) => (
+                  <td
+                    key={columna.id}
+                    className={
+                      columna.id === 'numero'
+                        ? 'resumen-col-numero'
+                        : columna.id === 'nombre'
+                          ? 'resumen-col-nombre'
+                          : undefined
+                    }
+                  >
+                    {valorSinAsignarColumna(columna.id, equipo.puntosSinAsignar)}
+                  </td>
+                ))}
+              </tr>
+            )}
             <tr className="resumen-fila-total">
               {columnas.map((columna) => (
                 <td

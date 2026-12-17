@@ -23,6 +23,7 @@ export type TipoEvento =
   | 'tiro2'
   | 'tiro3'
   | 'tiroLibre'
+  | 'puntosEquipo'
   | 'rebote'
   | 'falta'
   | 'perdida'
@@ -78,6 +79,11 @@ export interface DatosTiroLibre {
   soloEquipo?: boolean;
 }
 
+export interface DatosPuntosEquipo {
+  puntos: number;
+  nota?: string;
+}
+
 export interface DatosRebote {
   tipo?: TipoRebote;
   reboteDeEquipo?: boolean;
@@ -122,6 +128,7 @@ export interface DatosEventoPorTipo {
   tiro2: DatosTiro;
   tiro3: DatosTiro;
   tiroLibre: DatosTiroLibre;
+  puntosEquipo: DatosPuntosEquipo;
   rebote: DatosRebote;
   falta: DatosFalta;
   perdida: DatosPerdida;

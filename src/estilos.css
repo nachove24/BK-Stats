@@ -509,6 +509,32 @@ button:disabled {
   background-color: #475569;
 }
 
+.btn-puntos-equipo {
+  background-color: #0f766e;
+}
+
+.form-puntos-equipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.form-puntos-equipo input {
+  width: 68px;
+  min-height: 40px;
+  padding: 0 8px;
+}
+
+.btn-cancelar-puntos {
+  background-color: #64748b;
+}
+
+.error-puntos-equipo {
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+
 .btn-rival {
   background-color: #334155;
   border-color: #64748b;
@@ -1154,6 +1180,10 @@ button:disabled {
     flex-wrap: nowrap;
     gap: 4px;
     min-width: 0;
+  }
+
+  .barra-rapida-equipos > .grupo-rapido:first-child {
+    flex-wrap: wrap;
   }
 
   .etiqueta-equipo-acciones,
@@ -3243,7 +3273,8 @@ body.partido-activo,
   white-space: nowrap;
 }
 
-.resumen-nota-rebotes-comparativa {
+.resumen-nota-rebotes-comparativa,
+.resumen-nota-puntos-sin-asignar {
   margin: -4px 0 0;
   color: #475569;
   font-size: 0.78rem;

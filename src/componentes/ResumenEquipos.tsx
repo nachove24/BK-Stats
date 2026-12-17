@@ -103,6 +103,12 @@ export function ResumenEquipos({
         {rival.nombre} {rival.rebotesEquipo.total} (
         {rival.rebotesEquipo.ofensivos} ofensivos, {rival.rebotesEquipo.defensivos} defensivos).
       </p>
+      {(local.puntosSinAsignar > 0 || rival.puntosSinAsignar > 0) && (
+        <p className="resumen-nota-puntos-sin-asignar">
+          Incluye {local.puntosSinAsignar} puntos sin asignar de {local.nombre} y{' '}
+          {rival.puntosSinAsignar} de {rival.nombre}.
+        </p>
+      )}
 
       <h2>Parciales por período</h2>
       <div className="resumen-tabla-scroll">

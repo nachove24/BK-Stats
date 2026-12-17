@@ -4,6 +4,7 @@ import {
   ordenarEventosCronologicamente,
   type InstanteReloj,
 } from './pista.ts';
+import { esPuntosEquipoValido } from './configEventos.ts';
 import { CONFIG_RELOJ_POR_DEFECTO } from './reloj.ts';
 import type {
   ErrorConsistencia,
@@ -220,6 +221,12 @@ export function calcularEstadisticas(
         }
         break;
       }
+
+      case 'puntosEquipo':
+        if (esPuntosEquipoValido(evento.datos.puntos)) {
+          acreditarPuntos(evento.equipoId, undefined, evento.datos.puntos);
+        }
+        break;
 
       case 'rebote': {
         const { tipo, reboteDeEquipo } = evento.datos;

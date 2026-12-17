@@ -1,5 +1,6 @@
 import { duracionDePeriodoMs, obtenerRestanteMs, type Reloj } from './reloj.ts';
 import { ordenarEventosCronologicamente } from './pista.ts';
+import { esPuntosEquipoValido } from './configEventos.ts';
 import type { Evento, Partido } from './tipos.ts';
 
 export interface EstadoRelojSerie extends Reloj {
@@ -125,6 +126,10 @@ function puntosDeEvento(evento: Evento): number {
       return evento.datos.resultado === 'convertido' ? 3 : 0;
     case 'tiroLibre':
       return evento.datos.resultado === 'convertido' ? 1 : 0;
+    case 'puntosEquipo':
+      return esPuntosEquipoValido(evento.datos.puntos)
+        ? evento.datos.puntos
+        : 0;
     default:
       return 0;
   }

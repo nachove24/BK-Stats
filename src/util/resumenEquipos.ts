@@ -101,6 +101,12 @@ export function crearFilasComparativasEquipos(
 
   return [
     fila('puntos', 'Puntos', local.puntos, rival.puntos),
+    fila(
+      'puntos-sin-asignar',
+      'Puntos sin asignar',
+      local.puntosSinAsignar,
+      rival.puntosSinAsignar,
+    ),
     filaTiro('tiros-campo', 'Tiros de campo', local.tirosCampo, rival.tirosCampo),
     filaTiro('tiros-2', 'Tiros de 2', local.tiros2, rival.tiros2),
     filaTiro('tiros-3', 'Tiros de 3', local.tiros3, rival.tiros3),

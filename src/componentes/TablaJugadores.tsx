@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { EQUIPO_PROPIO_ID, EQUIPO_RIVAL_ID } from '../datosPrueba.ts';
+import { esPuntosEquipoValido } from '../dominio/configEventos.ts';
 import { calcularEstadisticas } from '../dominio/estadisticas.ts';
 import { quintetoEnPista } from '../dominio/pista.ts';
 import { obtenerRestanteMs } from '../dominio/reloj.ts';
@@ -47,6 +48,9 @@ export function TablaJugadores({
     (s) => s.registrarSustitucion,
   );
   const [jugadorQueSaleId, setJugadorQueSaleId] = useState<string | null>(null);
+  const [mostrarOtroPuntos, setMostrarOtroPuntos] = useState(false);
+  const [puntosOtro, setPuntosOtro] = useState('');
+  const [errorPuntosOtro, setErrorPuntosOtro] = useState<string | null>(null);
 
   const equipoSeleccionado =
     partido.equipos.find(
@@ -137,6 +141,30 @@ export function TablaJugadores({
     if (!jugadorQueSaleId) return;
     registrarSustitucion(equipoId, jugadorQueSaleId, entraId, Date.now());
     setJugadorQueSaleId(null);
+  };
+
+  const registrarPuntosEquipo = (puntos: number) => {
+    registrarEventoInmediato(
+      { tipo: 'puntosEquipo', equipoId, datos: { puntos } },
+      Date.now(),
+    );
+    setMostrarOtroPuntos(false);
+    setPuntosOtro('');
+    setErrorPuntosOtro(null);
+  };
+
+  const confirmarOtroPuntos = (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    if (!/^\d+$/.test(puntosOtro)) {
+      setErrorPuntosOtro('Ingresá un entero entre 1 y 99.');
+      return;
+    }
+    const puntos = Number(puntosOtro);
+    if (!esPuntosEquipoValido(puntos)) {
+      setErrorPuntosOtro('Ingresá un entero entre 1 y 99.');
+      return;
+    }
+    registrarPuntosEquipo(puntos);
   };
 
   const botonesRapidosRival = (
@@ -329,6 +357,61 @@ export function TablaJugadores({
             >
               Tiempo muerto
             </button>
+            {[1, 2, 3].map((puntos) => (
+              <button
+                key={puntos}
+                type="button"
+                className="btn-rapido btn-puntos-equipo"
+                onClick={() => registrarPuntosEquipo(puntos)}
+              >
+                Equipo +{puntos}
+              </button>
+            ))}
+            {mostrarOtroPuntos ? (
+              <form className="form-puntos-equipo" onSubmit={confirmarOtroPuntos}>
+                <input
+                  autoFocus
+                  aria-label="Otros puntos de equipo"
+                  inputMode="numeric"
+                  type="text"
+                  value={puntosOtro}
+                  onChange={(evento) => {
+                    setPuntosOtro(evento.currentTarget.value);
+                    setErrorPuntosOtro(null);
+                  }}
+                  placeholder="1–99"
+                />
+                <button type="submit" className="btn-rapido btn-puntos-equipo">
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  className="btn-rapido btn-cancelar-puntos"
+                  onClick={() => {
+                    setMostrarOtroPuntos(false);
+                    setErrorPuntosOtro(null);
+                  }}
+                >
+                  Cancelar
+                </button>
+                {errorPuntosOtro && (
+                  <span className="error-puntos-equipo" role="alert">
+                    {errorPuntosOtro}
+                  </span>
+                )}
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="btn-rapido btn-puntos-equipo"
+                onClick={() => {
+                  setMostrarOtroPuntos(true);
+                  setErrorPuntosOtro(null);
+                }}
+              >
+                Otro...
+              </button>
+            )}
           </div>
 
           {modoSoloMiEquipo && !esVistaFija && botonesRapidosRival}

@@ -1,4 +1,7 @@
-import { CONFIG_EVENTOS } from '../dominio/configEventos.ts';
+import {
+  CONFIG_EVENTOS,
+  esPuntosEquipoValido,
+} from '../dominio/configEventos.ts';
 import type { Partido, TipoEvento } from '../dominio/tipos.ts';
 import {
   migrar,
@@ -195,6 +198,14 @@ function validarDatosEvento(
       validarJugadorRelacionado(datos.taponJugadorId, 'tapón', jugadorIds);
       validarEquipoRelacionado(datos.taponEquipoId, 'tapón', equipoIds);
       break;
+    case 'puntosEquipo':
+      if (!esPuntosEquipoValido(datos.puntos)) {
+        fallar('Los puntos de equipo deben ser un entero entre 1 y 99.');
+      }
+      if (typeof datos.nota !== 'undefined' && typeof datos.nota !== 'string') {
+        fallar('La nota de puntos de equipo debe ser texto.');
+      }
+      break;
     case 'rebote':
       validarEnumOpcional(
         datos,
@@ -316,6 +327,19 @@ function validarEventos(
       evento.faltan.some((campo) => typeof campo !== 'string')
     ) {
       fallar(`El evento ${indice + 1} tiene campos inválidos o inconsistentes.`);
+    }
+    if (
+      evento.tipo === 'puntosEquipo' &&
+      (typeof evento.equipoId !== 'string' || !equipoIds.has(evento.equipoId))
+    ) {
+      fallar(`El evento ${indice + 1} de puntos de equipo requiere un equipo válido.`);
+    }
+    if (
+      evento.tipo === 'puntosEquipo' &&
+      ((evento.jugadorId !== undefined && evento.jugadorId !== null) ||
+        (evento.zona !== undefined && evento.zona !== null))
+    ) {
+      fallar(`El evento ${indice + 1} de puntos de equipo no puede incluir jugador ni zona.`);
     }
     if (ids.has(evento.id)) {
       fallar(`El identificador del evento ${evento.id} está repetido.`);

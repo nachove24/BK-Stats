@@ -253,6 +253,8 @@ function filasCSV(
   const filas: (string | number)[][] = [
     encabezadoCSV(segmento !== undefined),
   ];
+  const tiroVacio = [0, 0, decimalCSV(0)];
+  const conteosVacios = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
   for (const equipo of resumen.equipos) {
     const jugadores = ordenarJugadoresResumen(
@@ -287,6 +289,25 @@ function filasCSV(
         jugador.masMenos,
         decimalCSV(jugador.efgPorcentaje),
         decimalCSV(jugador.tsPorcentaje),
+      ]);
+    }
+
+    if (equipo.puntosSinAsignar > 0) {
+      filas.push([
+        ...(segmento === undefined ? [] : [segmento]),
+        equipo.nombre,
+        'Equipo',
+        '',
+        'Sin asignar (equipo)',
+        '00:00',
+        equipo.puntosSinAsignar,
+        ...tiroVacio,
+        ...tiroVacio,
+        ...tiroVacio,
+        ...tiroVacio,
+        ...conteosVacios,
+        decimalCSV(0),
+        decimalCSV(0),
       ]);
     }
 
@@ -384,12 +405,19 @@ export function crearTextoResumen(
       `AST: ${maximos(jugadores, (jugador) => jugador.asistencias)}`,
     ].join(' · ');
   });
+  const puntosSinAsignar = resumen.equipos
+    .filter((equipo) => equipo.puntosSinAsignar > 0)
+    .map(
+      (equipo) =>
+        `${equipo.nombre} · Sin asignar (equipo): ${equipo.puntosSinAsignar}`,
+    );
 
   return [
     `${local.nombre} ${resumen.marcador[local.equipoId] ?? 0} - ${resumen.marcador[rival.equipoId] ?? 0} ${rival.nombre}`,
     `Segmento: ${etiquetaSegmento}`,
     `Parciales: ${parcialesTexto || 'sin períodos'}`,
     ...lideres,
+    ...puntosSinAsignar,
   ].join('\n');
 }
 

@@ -141,6 +141,9 @@ export function describirEventoEdicion(
       }
       break;
     }
+    case 'puntosEquipo':
+      if (evento.datos.nota) detalles.push(`Nota: ${evento.datos.nota}`);
+      break;
     case 'rebote':
       if (evento.datos.reboteDeEquipo) detalles.push('Rebote de equipo');
       break;

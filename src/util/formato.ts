@@ -64,6 +64,9 @@ export function etiquetaPeriodo(
 
 export function describirPendiente(evento: Evento): string {
   const nombreEvento = CONFIG_EVENTOS[evento.tipo].etiqueta;
+  if (evento.tipo === 'puntosEquipo') {
+    return `${nombreEvento} +${evento.datos.puntos}`;
+  }
   const primerFaltante = evento.faltan[0];
   if (!primerFaltante) return nombreEvento;
   const detalle = ETIQUETAS_FALTANTES[primerFaltante] ?? primerFaltante;
@@ -101,6 +104,8 @@ export function describirEventoHistorial(
         : '';
       return `${base}${res}`;
     }
+    case 'puntosEquipo':
+      return `${base} +${evento.datos.puntos}`;
     case 'rebote': {
       const tipo = evento.datos.tipo
         ? ` (${ETIQUETAS_OPCIONES[evento.datos.tipo]})`

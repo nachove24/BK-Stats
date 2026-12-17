@@ -410,15 +410,17 @@ function GraficoComparativa({
 function GraficoAporte({
   jugadores,
   equipoId,
+  puntosSinAsignar,
   color,
   svgRef,
 }: {
   jugadores: readonly JugadorResumenSegmento[];
   equipoId: string;
+  puntosSinAsignar: number;
   color: string;
   svgRef: RefObject<SVGSVGElement | null>;
 }) {
-  const datos = jugadores
+  const datosJugadores = jugadores
     .filter((jugador) => jugador.equipoId === equipoId)
     .slice()
     .sort(
@@ -427,6 +429,20 @@ function GraficoAporte({
         a.numero - b.numero ||
         a.nombre.localeCompare(b.nombre, 'es'),
     );
+  const datos = [
+    ...datosJugadores.map((jugador) => ({
+      id: jugador.jugadorId,
+      etiqueta: `#${jugador.numero} ${jugador.nombre}`,
+      puntos: jugador.puntos,
+    })),
+    ...(puntosSinAsignar > 0
+      ? [{
+          id: 'sin-asignar',
+          etiqueta: 'Sin asignar',
+          puntos: puntosSinAsignar,
+        }]
+      : []),
+  ].sort((a, b) => b.puntos - a.puntos);
   const escala = calcularEscalaEje(datos.map((jugador) => jugador.puntos));
   const maximo = escala.maximo;
   return (
@@ -435,7 +451,7 @@ function GraficoAporte({
       className="resumen-grafico-svg resumen-grafico-aporte"
       viewBox={`0 0 900 ${Math.max(210, 45 + datos.length * 34)}`}
       role="img"
-      aria-label="Puntos aportados por jugador"
+      aria-label="Puntos aportados por jugador y sin asignar"
     >
       {escala.ticks.map((tick) => {
         const x = 235 + (tick / maximo) * 650;
@@ -450,8 +466,8 @@ function GraficoAporte({
         const y = 28 + indice * 34;
         const ancho = (jugador.puntos / maximo) * 650;
         return (
-          <g key={jugador.jugadorId}>
-            <text x="12" y={y + 16}>{`#${jugador.numero} ${jugador.nombre}`}</text>
+          <g key={jugador.id}>
+            <text x="12" y={y + 16}>{jugador.etiqueta}</text>
             <rect x="235" y={y} width={ancho} height="22" rx="4" fill={color} />
             <text x={245 + ancho} y={y + 16}>{jugador.puntos}</text>
           </g>
@@ -599,6 +615,10 @@ export function GraficosResumen({
         <GraficoAporte
           jugadores={jugadores}
           equipoId={equipoAporte}
+          puntosSinAsignar={
+            equipos.find((equipo) => equipo.equipoId === equipoAporte)
+              ?.puntosSinAsignar ?? 0
+          }
           color={colores[equipoAporte] ?? '#2563eb'}
           svgRef={aporteRef}
         />

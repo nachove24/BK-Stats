@@ -1,4 +1,5 @@
 import { calcularEstadisticas } from './estadisticas.ts';
+import { esPuntosEquipoValido } from './configEventos.ts';
 import { calcularMasMenos, calcularMinutos } from './pista.ts';
 import { duracionDePeriodoMs, obtenerRestanteMs, type Reloj } from './reloj.ts';
 import type {
@@ -50,6 +51,7 @@ export interface JugadorResumenSegmento extends EstadisticasResumenComunes {
 export interface EquipoResumenSegmento extends EstadisticasResumenComunes {
   equipoId: string;
   nombre: string;
+  puntosSinAsignar: number;
   rebotesEquipo: RebotesResumen;
   puntosRival: number;
   posesionesEstimadas: number;
@@ -290,13 +292,17 @@ function crearEstadisticasComunes(
       : ((tirosCampo.convertidos + 0.5 * tiros3.convertidos) /
           tirosCampo.intentos) *
         100;
-  // TS% = puntos / (2 × (TC intentos + 0,44 × TL intentos)).
+  const puntosDeTiros =
+    2 * base.tc.convertidos +
+    base.triples.convertidos +
+    base.tl.convertidos;
+  // TS% considera solo puntos originados en tiros registrados.
   const intentosPonderados =
     tirosCampo.intentos + 0.44 * tirosLibres.intentos;
   const tsPorcentaje =
     intentosPonderados === 0
       ? 0
-      : (base.pts / (2 * intentosPonderados)) * 100;
+      : (puntosDeTiros / (2 * intentosPonderados)) * 100;
 
   return {
     puntos: base.pts,
@@ -501,6 +507,15 @@ export function calcularResumenSegmento(
         equipoId: equipo.id,
         nombre: equipo.nombre,
         ...comun,
+        puntosSinAsignar: eventosEnSegmento.reduce(
+          (total, evento) =>
+            evento.tipo === 'puntosEquipo' &&
+            evento.equipoId === equipo.id &&
+            esPuntosEquipoValido(evento.datos.puntos)
+              ? total + evento.datos.puntos
+              : total,
+          0,
+        ),
         rebotesEquipo: rebotesDeEquipo[equipo.id] ?? crearRebotes(),
         puntosRival: rival.comun.puntos,
         posesionesEstimadas,

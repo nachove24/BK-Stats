@@ -10,6 +10,7 @@ export type TipoCampoPregunta =
   | 'equipo'
   | 'jugador'
   | 'opcion'
+  | 'texto'
   | 'asistencia'
   | 'rebote'
   | 'booleano'
@@ -44,6 +45,15 @@ function esReboteValido(valor: unknown): boolean {
     (rebote.tipo === 'ofensivo' || rebote.tipo === 'defensivo') &&
       typeof rebote.equipoId === 'string' &&
       rebote.equipoId.length > 0,
+  );
+}
+
+export function esPuntosEquipoValido(valor: unknown): valor is number {
+  return (
+    typeof valor === 'number' &&
+    Number.isInteger(valor) &&
+    valor >= 1 &&
+    valor <= 99
   );
 }
 
@@ -172,6 +182,32 @@ export const CONFIG_EVENTOS: Record<TipoEvento, ConfigTipoEvento> = {
         cuando: (ctx) => ctx.datos.resultado === 'errado',
         estaCompleto: (ctx) =>
           ctx.datos.sinRebote === true || esReboteValido(ctx.datos.rebote),
+      },
+    ],
+  },
+  puntosEquipo: {
+    tipo: 'puntosEquipo',
+    etiqueta: 'Puntos de equipo',
+    detieneReloj: false,
+    preguntas: [
+      {
+        campo: 'equipoId',
+        etiqueta: 'Equipo',
+        tipoCampo: 'equipo',
+        obligatorio: true,
+      },
+      {
+        campo: 'datos.puntos',
+        etiqueta: 'Puntos',
+        tipoCampo: 'numero',
+        obligatorio: true,
+        estaCompleto: (ctx) => esPuntosEquipoValido(ctx.datos.puntos),
+      },
+      {
+        campo: 'datos.nota',
+        etiqueta: 'Nota',
+        tipoCampo: 'texto',
+        obligatorio: false,
       },
     ],
   },

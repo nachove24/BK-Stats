@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   CONFIG_EVENTOS,
+  esPuntosEquipoValido,
   obtenerPreguntasAplicables,
   type ContextoEventoParcial,
   type PreguntaSeguimiento,
@@ -421,7 +422,8 @@ export function PantallaEdicion({
       tiempo: formatearTiempoEdicion(evento.relojMs),
       equipoId: evento.equipoId ?? '',
       tipo: evento.tipo,
-      jugadorId: evento.jugadorId ?? '',
+      jugadorId:
+        evento.tipo === 'puntosEquipo' ? '' : evento.jugadorId ?? '',
       zona: evento.zona ?? '',
       datos: clonarDatos(evento.datos),
       jugadorInicial: evento.jugadorId,
@@ -468,11 +470,27 @@ export function PantallaEdicion({
     }
 
     try {
+      if (
+        formulario.tipo === 'puntosEquipo' &&
+        !esPuntosEquipoValido(formulario.datos.puntos)
+      ) {
+        throw new Error('Los puntos de equipo deben ser un entero entre 1 y 99.');
+      }
+      if (
+        formulario.tipo === 'puntosEquipo' &&
+        formulario.datos.nota !== undefined &&
+        typeof formulario.datos.nota !== 'string'
+      ) {
+        throw new Error('La nota de puntos de equipo debe ser texto.');
+      }
       if (formulario.modo === 'editar' && formulario.idEvento) {
         const cambios: ActualizacionEvento = {
           periodo: formulario.periodo,
           relojMs: tiempo.relojMs,
-          zona: formulario.zona || undefined,
+          zona:
+            formulario.tipo === 'puntosEquipo'
+              ? undefined
+              : formulario.zona || undefined,
         };
         if (formulario.jugadorId !== (formulario.jugadorInicial ?? '')) {
           cambios.jugadorId = formulario.jugadorId || undefined;
@@ -563,6 +581,9 @@ export function PantallaEdicion({
           datos: formulario.datos as Partial<
             DatosEventoPorTipo[typeof formulario.tipo]
           >,
+          ...(formulario.tipo === 'puntosEquipo'
+            ? { jugadorId: undefined, zona: undefined }
+            : {}),
         }) as Evento;
         setSesion(insertarEvento(sesion, creado));
       }
@@ -821,7 +842,8 @@ export function PantallaEdicion({
           <span>{etiqueta}</span>
           <input
             type="number"
-            min="0"
+            min={pregunta.campo === 'datos.puntos' ? '1' : '0'}
+            max={pregunta.campo === 'datos.puntos' ? '99' : undefined}
             step="1"
             value={valor === '' ? '' : String(valor)}
             onChange={(evento) =>
@@ -831,6 +853,21 @@ export function PantallaEdicion({
                   ? undefined
                   : Number(evento.currentTarget.value),
               )
+            }
+          />
+        </label>
+      );
+    }
+
+    if (pregunta.tipoCampo === 'texto') {
+      return (
+        <label className={claseCampo} key={pregunta.campo}>
+          <span>{etiqueta}</span>
+          <input
+            type="text"
+            value={String(valor)}
+            onChange={(evento) =>
+              setDato(campo, evento.currentTarget.value || undefined)
             }
           />
         </label>
@@ -1621,7 +1658,8 @@ export function PantallaEdicion({
                     placeholder="05:32"
                   />
                 </label>
-                {formulario.tipo !== 'sustitucion' ? (
+                {formulario.tipo !== 'sustitucion' &&
+                formulario.tipo !== 'puntosEquipo' ? (
                   <label className="edicion-campo">
                     <span>Jugador</span>
                     <select
@@ -1689,26 +1727,28 @@ export function PantallaEdicion({
                     })}
                   </div>
                 )}
-                <label className="edicion-campo">
-                  <span>Zona</span>
-                  <select
-                    value={formulario.zona}
-                    onChange={(evento) =>
-                      setFormulario((actual) =>
-                        actual
-                          ? { ...actual, zona: evento.currentTarget.value }
-                          : actual,
-                      )
-                    }
-                  >
-                    <option value="">Sin zona</option>
-                    {zonas.map((zona) => (
-                      <option value={zona.id} key={zona.id}>
-                        {zona.etiqueta}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {formulario.tipo !== 'puntosEquipo' && (
+                  <label className="edicion-campo">
+                    <span>Zona</span>
+                    <select
+                      value={formulario.zona}
+                      onChange={(evento) =>
+                        setFormulario((actual) =>
+                          actual
+                            ? { ...actual, zona: evento.currentTarget.value }
+                            : actual,
+                        )
+                      }
+                    >
+                      <option value="">Sin zona</option>
+                      {zonas.map((zona) => (
+                        <option value={zona.id} key={zona.id}>
+                          {zona.etiqueta}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
               {formulario.modo === 'editar' &&
                 formulario.idEvento &&

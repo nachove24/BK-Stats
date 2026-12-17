@@ -5,6 +5,7 @@ import {
   type ConfigReloj,
   type Reloj,
 } from './reloj.ts';
+import { esPuntosEquipoValido } from './configEventos.ts';
 import type {
   ErrorConsistencia,
   Evento,
@@ -336,23 +337,32 @@ export function calcularMasMenos(
       continue;
     }
 
-    if (
-      (ev.tipo === 'tiro2' || ev.tipo === 'tiro3' || ev.tipo === 'tiroLibre') &&
+    let puntos: number;
+    if (ev.tipo === 'puntosEquipo') {
+      if (!esPuntosEquipoValido(ev.datos.puntos)) continue;
+      puntos = ev.datos.puntos;
+    } else if (
+      (ev.tipo === 'tiro2' ||
+        ev.tipo === 'tiro3' ||
+        ev.tipo === 'tiroLibre') &&
       ev.datos.resultado === 'convertido'
     ) {
-      const puntos = ev.tipo === 'tiro3' ? 3 : ev.tipo === 'tiro2' ? 2 : 1;
-      const equipoAnotadorId =
-        ev.equipoId ??
-        (ev.jugadorId ? equipoDeJugador.get(ev.jugadorId) : undefined);
+      puntos = ev.tipo === 'tiro3' ? 3 : ev.tipo === 'tiro2' ? 2 : 1;
+    } else {
+      continue;
+    }
 
-      if (!equipoAnotadorId || !enPista[equipoAnotadorId]) continue;
+    const equipoAnotadorId =
+      ev.equipoId ??
+      (ev.jugadorId ? equipoDeJugador.get(ev.jugadorId) : undefined);
 
-      for (const equipoId of idsEquipos) {
-        const signo = equipoId === equipoAnotadorId ? 1 : -1;
-        for (const jugadorId of enPista[equipoId] ?? []) {
-          if (jugadorId in masMenos) {
-            masMenos[jugadorId] += signo * puntos;
-          }
+    if (!equipoAnotadorId || !enPista[equipoAnotadorId]) continue;
+
+    for (const equipoId of idsEquipos) {
+      const signo = equipoId === equipoAnotadorId ? 1 : -1;
+      for (const jugadorId of enPista[equipoId] ?? []) {
+        if (jugadorId in masMenos) {
+          masMenos[jugadorId] += signo * puntos;
         }
       }
     }
